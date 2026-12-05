@@ -1,112 +1,169 @@
 
-name: LetsStudy Pro - Automatic Sitemap
+name: LetsStudy Pro - Full URL Audit
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
   schedule:
     - cron: "0 2 * * *"
-  workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  sitemap:
+  audit:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
         with:
-          node-version: 22
+          fetch-depth: 0
 
-      - name: Generate Sitemap
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Audit all URLs and rebuild sitemap
         run: |
-          python3 - <<'PY'
-          import os
-          import subprocess
-          from datetime import datetime
-          from xml.sax.saxutils import escape
+          cat > audit.py <<'PY'
+          import os, requests, subprocess
+          from bs4 import BeautifulSoup
+          from urllib.parse import urlparse
+          from xml.etree import ElementTree as ET
+          from datetime import datetime, timezone
 
-          DOMAIN = "https://www.letsstudy.pro"
-          EXCLUDED = {
-              "node_modules", ".git", ".github",
-              "admin", "dashboard", "private",
-              "functions", "api"
-          }
+          BASE = "https://www.letsstudy.pro"
+          HEADERS = {"User-Agent": "LetsStudyPro-Sitemap-Audit/1.0"}
+          EXCLUDED = {"admin", "dashboard", "login", "private", "api"}
+          urls = set()
 
-          EXCLUDED_FILES = {
-              "404.html", "login.html", "signup.html",
-              "register.html", "reset-password.html"
-          }
+          def add(url):
+              url = url.strip()
+              if url.startswith(BASE + "/") or url == BASE:
+                  urls.add(url.rstrip("/") if url != BASE else BASE)
 
-          urls = []
+          # Existing sitemap
+          try:
+              r = requests.get(BASE + "/sitemap.xml",
+                               headers=HEADERS, timeout=30)
+              r.raise_for_status()
+              root = ET.fromstring(r.content)
+              for loc in root.iter():
+                  if loc.tag.endswith("loc") and loc.text:
+                      add(loc.text)
+          except Exception as e:
+              print("Sitemap read warning:", e)
 
+          # HTML files in repository
           for root, dirs, files in os.walk("."):
-              dirs[:] = [
-                  d for d in dirs
-                  if d not in EXCLUDED and not d.startswith(".")
-              ]
-
+              dirs[:] = [d for d in dirs
+                         if not d.startswith(".") and d not in EXCLUDED]
               for file in files:
-                  if not file.endswith(".html"):
-                      continue
+                  if file.lower().endswith(".html"):
+                      path = os.path.join(root, file)
+                      rel = os.path.relpath(path, ".").replace(os.sep, "/")
+                      if rel.lower() in ("404.html", "login.html"):
+                          continue
+                      if rel == "index.html":
+                          add(BASE)
+                      elif rel.endswith("/index.html"):
+                          add(BASE + "/" + rel[:-10])
+                      else:
+                          add(BASE + "/" + rel)
 
-                  if file.lower() in EXCLUDED_FILES:
-                      continue
+          valid = []
+          report = []
 
-                  path = os.path.join(root, file)
-                  relative = os.path.relpath(path, ".")
-                  relative = relative.replace(os.sep, "/")
+          for url in sorted(urls):
+              try:
+                  response = requests.get(
+                      url, headers=HEADERS, timeout=25,
+                      allow_redirects=True
+                  )
+                  status = response.status_code
+                  final_url = response.url
+                  soup = BeautifulSoup(response.text, "html.parser")
 
-                  if relative == "index.html":
-                      url = DOMAIN + "/"
-                  elif relative.endswith("/index.html"):
-                      url = DOMAIN + "/" + relative[:-10]
-                  else:
-                      url = DOMAIN + "/" + relative
+                  canonical = soup.find("link", rel="canonical")
+                  canonical_url = canonical.get("href") if canonical else url
 
-                  result = subprocess.run(
-                      ["git", "log", "-1", "--format=%cs", "--", path],
-                      capture_output=True, text=True
+                  robots = soup.find(
+                      "meta", attrs={"name": lambda x: x and x.lower()=="robots"}
+                  )
+                  noindex = robots and "noindex" in robots.get(
+                      "content", ""
+                  ).lower()
+
+                  blocked = any(
+                      part in urlparse(url).path.lower().split("/")
+                      for part in EXCLUDED
                   )
 
-                  lastmod = result.stdout.strip()
-                  if not lastmod:
-                      lastmod = datetime.utcnow().strftime("%Y-%m-%d")
+                  ok = (
+                      status == 200
+                      and final_url.rstrip("/") == url.rstrip("/")
+                      and not noindex
+                      and not blocked
+                      and canonical_url.rstrip("/") == url.rstrip("/")
+                      and "text/html" in response.headers.get(
+                          "Content-Type", ""
+                      ).lower()
+                  )
 
-                  urls.append((url, lastmod))
+                  if ok:
+                      valid.append(url)
 
-          urls = sorted(set(urls))
+                  report.append(
+                      f"{status}\t{'PASS' if ok else 'CHECK'}\t{url}\t"
+                      f"final={final_url}\tcanonical={canonical_url}\t"
+                      f"noindex={bool(noindex)}"
+                  )
 
+              except Exception as e:
+                  report.append(f"ERROR\tFAIL\t{url}\t{e}")
+
+          today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
           xml = [
               '<?xml version="1.0" encoding="UTF-8"?>',
               '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
           ]
 
-          for url, lastmod in urls:
+          for url in valid:
               xml.append(
-                  "<url><loc>" + escape(url) +
-                  "</loc><lastmod>" + lastmod +
-                  "</lastmod></url>"
+                  f"<url><loc>{url}</loc><lastmod>{today}</lastmod></url>"
               )
 
           xml.append("</urlset>")
 
-          with open("sitemap.xml", "w", encoding="utf-8") as f:
+          with open("sitemap.xml", "w") as f:
               f.write("\n".join(xml))
 
-          print(f"Generated {len(urls)} sitemap URLs")
+          with open("sitemap-audit-report.txt", "w") as f:
+              f.write("\n".join(report))
+
+          print("Total discovered:", len(urls))
+          print("Valid URLs:", len(valid))
+          print("Needs attention:", len(urls)-len(valid))
           PY
 
-      - name: Deploy to Firebase Hosting
+          python audit.py
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: letsstudy-sitemap-audit
+          path: sitemap-audit-report.txt
+
+      - name: Commit updated sitemap
         run: |
-          npm install -g firebase-tools
-          firebase deploy --only hosting --project let-s-study-pro-course
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          git config user.name "LetsStudy Pro Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add sitemap.xml
+          git diff --cached --quiet || \
+            git commit -m "Automated sitemap audit and update"
+          git push
