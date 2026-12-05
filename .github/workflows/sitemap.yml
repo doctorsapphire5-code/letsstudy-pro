@@ -1,5 +1,325 @@
 
-      - name: Commit Updated Sitemap
+name: LetsStudy Pro - Sitemap Audit & Regeneration
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "0 2 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sitemap-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-and-regenerate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Audit and Regenerate Sitemap
+        run: |
+          mkdir -p /tmp/letsstudy-audit
+          cd /tmp/letsstudy-audit
+
+          cat > sitemap_audit.py <<'PY'
+          import os
+          import re
+          import csv
+          import requests
+          from bs4 import BeautifulSoup
+          from urllib.parse import urljoin, urlparse
+          from xml.sax.saxutils import escape
+          from xml.etree import ElementTree as ET
+          from datetime import datetime, timezone
+
+          BASE = "https://www.letsstudy.pro"
+
+          HEADERS = {
+              "User-Agent": "Mozilla/5.0 (compatible; LetsStudyProAudit/1.0)"
+          }
+
+          EXCLUDED_DIRS = {
+              ".git", ".github", "node_modules",
+              "admin", "dashboard", "private"
+          }
+
+          EXCLUDED_FILES = {
+              "404.html", "login.html", "signup.html",
+              "register.html", "reset-password.html"
+          }
+
+          discovered = set()
+          valid = []
+          report = []
+          session = requests.Session()
+          session.headers.update(HEADERS)
+
+          def add_url(url):
+              if not url:
+                  return
+
+              url = url.strip()
+              parsed = urlparse(url)
+
+              if parsed.scheme not in ("http", "https"):
+                  return
+
+              if parsed.netloc.lower() not in (
+                  "www.letsstudy.pro",
+                  "letsstudy.pro"
+              ):
+                  return
+
+              if parsed.query or parsed.fragment:
+                  return
+
+              if parsed.netloc.lower() == "letsstudy.pro":
+                  url = url.replace(
+                      "https://letsstudy.pro",
+                      BASE, 1
+                  )
+
+              discovered.add(
+                  url.rstrip("/") if url.rstrip("/") != BASE else BASE
+              )
+
+          # 1. Read existing sitemap
+          try:
+              response = session.get(
+                  BASE + "/sitemap.xml",
+                  timeout=30
+              )
+              response.raise_for_status()
+
+              root = ET.fromstring(response.content)
+
+              for element in root.iter():
+                  if element.tag.endswith("loc") and element.text:
+                      add_url(element.text)
+
+          except Exception as error:
+              print("Sitemap warning:", error)
+
+          # 2. Discover HTML pages from GitHub
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [
+                  d for d in dirs
+                  if d not in EXCLUDED_DIRS
+                  and not d.startswith(".")
+              ]
+
+              for filename in files:
+                  if not filename.lower().endswith(".html"):
+                      continue
+
+                  if filename.lower() in EXCLUDED_FILES:
+                      continue
+
+                  path = os.path.join(root, filename)
+                  relative = os.path.relpath(path, ".")
+                  relative = relative.replace(os.sep, "/")
+
+                  if relative == "index.html":
+                      add_url(BASE)
+
+                  elif relative.endswith("/index.html"):
+                      add_url(BASE + "/" + relative[:-10])
+
+                  else:
+                      add_url(BASE + "/" + relative)
+
+          print("Total discovered URLs:", len(discovered))
+
+          # 3. Audit each URL
+          for url in sorted(discovered):
+              status = 0
+              final_url = ""
+              canonical = ""
+              reason = ""
+
+              try:
+                  response = session.get(
+                      url,
+                      timeout=30,
+                      allow_redirects=True
+                  )
+
+                  status = response.status_code
+                  final_url = response.url
+
+                  content_type = response.headers.get(
+                      "Content-Type", ""
+                  ).lower()
+
+                  if status != 200:
+                      reason = f"HTTP {status}"
+
+                  elif "text/html" not in content_type:
+                      reason = "NOT_HTML"
+
+                  else:
+                      soup = BeautifulSoup(
+                          response.text,
+                          "html.parser"
+                      )
+
+                      robots = soup.find(
+                          "meta",
+                          attrs={"name": re.compile("^robots$", re.I)}
+                      )
+
+                      googlebot = soup.find(
+                          "meta",
+                          attrs={"name": re.compile("^googlebot$", re.I)}
+                      )
+
+                      directives = ""
+
+                      if robots:
+                          directives += robots.get(
+                              "content", ""
+                          ).lower()
+
+                      if googlebot:
+                          directives += " " + googlebot.get(
+                              "content", ""
+                          ).lower()
+
+                      x_robots = response.headers.get(
+                          "X-Robots-Tag", ""
+                      ).lower()
+
+                      noindex = (
+                          "noindex" in directives
+                          or "noindex" in x_robots
+                      )
+
+                      canonical_tag = soup.find(
+                          "link",
+                          rel=lambda value: value and
+                          "canonical" in value
+                      )
+
+                      canonical = (
+                          urljoin(
+                              url,
+                              canonical_tag.get("href")
+                          )
+                          if canonical_tag and
+                          canonical_tag.get("href")
+                          else url
+                      )
+
+                      if noindex:
+                          reason = "NOINDEX"
+
+                      elif canonical.rstrip("/") != url.rstrip("/"):
+                          reason = "CANONICAL_MISMATCH"
+
+                      elif final_url.rstrip("/") != url.rstrip("/"):
+                          reason = "REDIRECTED"
+
+                      else:
+                          reason = "PASS"
+                          valid.append(url)
+
+              except requests.RequestException as error:
+                  reason = "REQUEST_ERROR: " + str(error)
+
+              report.append({
+                  "url": url,
+                  "status": status,
+                  "result": reason,
+                  "final_url": final_url,
+                  "canonical": canonical
+              })
+
+              print(status, reason, url)
+
+          # 4. Generate new sitemap
+          today = datetime.now(
+              timezone.utc
+          ).strftime("%Y-%m-%d")
+
+          xml = [
+              '<?xml version="1.0" encoding="UTF-8"?>',
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+          ]
+
+          for url in sorted(set(valid)):
+              xml.append(
+                  "<url>"
+                  f"<loc>{escape(url)}</loc>"
+                  f"<lastmod>{today}</lastmod>"
+                  "</url>"
+              )
+
+          xml.append("</urlset>")
+
+          with open(
+              "sitemap.xml",
+              "w",
+              encoding="utf-8"
+          ) as file:
+              file.write("\n".join(xml))
+
+          # 5. Generate CSV report
+          with open(
+              "sitemap-audit-report.csv",
+              "w",
+              newline="",
+              encoding="utf-8"
+          ) as file:
+
+              writer = csv.DictWriter(
+                  file,
+                  fieldnames=[
+                      "url", "status", "result",
+                      "final_url", "canonical"
+                  ]
+              )
+
+              writer.writeheader()
+              writer.writerows(report)
+
+          print("Valid URLs:", len(valid))
+          print("URLs needing attention:", len(discovered) - len(valid))
+          print("Sitemap generated successfully.")
+          PY
+
+          python sitemap_audit.py
+
+      - name: Copy Generated Sitemap
+        run: |
+          cp /tmp/letsstudy-audit/sitemap.xml ./sitemap.xml
+          cp /tmp/letsstudy-audit/sitemap-audit-report.csv ./sitemap-audit-report.csv
+
+      - name: Upload Audit Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: letsstudy-pro-sitemap-audit
+          path: sitemap-audit-report.csv
+          retention-days: 30
+
+      - name: Commit Sitemap Safely
         run: |
           git config user.name "LetsStudy Pro Bot"
           git config user.email "actions@users.noreply.github.com"
@@ -12,4 +332,20 @@
             git pull --rebase origin main
 
             git push origin HEAD:main
+          else
+            echo "Sitemap has no changes."
           fi
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Deploy Firebase Hosting
+        run: |
+          firebase deploy --only hosting \
+            --project let-s-study-pro-course
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+
+      - name: Verify Live Sitemap
+        run: |
+          curl -f https://www.letsstudy.pro/sitemap.xml
