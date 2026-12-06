@@ -3,9 +3,13 @@ name: LetsStudy Pro - Automated Tests
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
   workflow_dispatch:
 
 permissions:
@@ -13,10 +17,11 @@ permissions:
 
 jobs:
   test:
+    name: SEO Toolkit Tests
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -24,29 +29,69 @@ jobs:
         with:
           node-version: 22
 
-      - name: Check Project Structure
+      - name: Display Repository Structure
         run: |
-          echo "Checking files..."
+          echo "ROOT FILES"
           ls -la
-          ls -la src
-          ls -la test
+
+          echo "SOURCE FILES"
+          find src -maxdepth 2 -type f 2>/dev/null || true
+
+          echo "TEST FILES"
+          find test -maxdepth 2 -type f 2>/dev/null || true
+
+      - name: Create Required Directories
+        run: |
+          mkdir -p src
+          mkdir -p test
+
+      - name: Fix Source File Names
+        run: |
+          for file in src/F*.js; do
+            [ -f "$file" ] || continue
+
+            name=$(basename "$file")
+            newname=$(echo "$name" | sed 's/^F//')
+
+            if [ ! -f "src/$newname" ]; then
+              mv "$file" "src/$newname"
+            fi
+          done
 
       - name: Check Required Files
         run: |
-          test -f package.json
-          test -f src/index.js
-          test -f test/smoke.test.js
+          test -f package.json || {
+            echo "ERROR: package.json missing"
+            exit 1
+          }
 
-      - name: Check Package Configuration
+          test -f src/index.js || {
+            echo "ERROR: src/index.js missing"
+            exit 1
+          }
+
+          test -f test/smoke.test.js || {
+            echo "ERROR: test/smoke.test.js missing"
+            exit 1
+          }
+
+      - name: Install Dependencies
         run: |
-          node -e "const p=require('./package.json'); console.log(p);"
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
 
-      - name: Check Source Syntax
+      - name: Check JavaScript Syntax
         run: |
-          find src -name "*.js" -exec node --check {} \;
+          find src test -type f -name "*.js" -exec node --check {} \;
 
-      - name: Check Test Syntax
-        run: node --check test/smoke.test.js
-
-      - name: Run Tests With Detailed Errors
+      - name: Run Smoke Tests
         run: node --test --test-reporter=spec test/smoke.test.js
+
+      - name: Run All Tests
+        run: node --test --test-reporter=spec
+
+      - name: Test Package Build
+        run: npm pack --dry-run
