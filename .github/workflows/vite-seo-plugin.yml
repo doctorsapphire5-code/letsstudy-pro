@@ -1,0 +1,71 @@
+
+name: LetsStudy Pro - Vite SEO Plugin
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "vite.config.js"
+      - "vite-plugin-site-seo.mjs"
+      - "site-seo.mjs"
+      - "index.html"
+      - "src/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "firebase.json"
+      - ".github/workflows/vite-seo-plugin.yml"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seo-build-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Validate Vite SEO Plugin
+        run: |
+          test -f vite.config.js
+          test -f vite-plugin-site-seo.mjs
+          test -f site-seo.mjs
+          node --check vite-plugin-site-seo.mjs
+          node --check site-seo.mjs
+
+      - name: Build Website
+        run: npm run build
+
+      - name: Verify Sitemap
+        run: |
+          test -s dist/sitemap.xml
+          grep -q "<urlset" dist/sitemap.xml
+          grep -q "https://letsstudy.pro" dist/sitemap.xml
+          echo "Sitemap generated successfully."
+
+      - name: Verify SEO Files
+        run: |
+          test -s dist/robots.txt
+          test -s dist/llms.txt
+          test -s dist/llms-full.txt
+          test -s dist/site.webmanifest
+          echo "SEO files verified."
+
+      - name: Deploy Firebase Hosting
+        run: npx firebase-tools deploy --only hosting --project let-s-study-pro-course --non-interactive
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
