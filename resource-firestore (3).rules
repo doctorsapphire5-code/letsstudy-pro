@@ -1,0 +1,6 @@
+// MERGE these blocks into your existing firestore.rules (inside match /databases/{db}/documents)
+function resourceAdmin(){return request.auth!=null&&exists(/databases/$(db)/documents/admins/$(request.auth.uid));}
+match /resources/{id}{allow read:if resource.data.published==true||resourceAdmin();allow write:if resourceAdmin();}
+match /resourceOrders/{id}{allow read:if resourceAdmin()||(request.auth!=null&&request.auth.uid==resource.data.uid);allow write:if false;}
+match /resourceAccess/{id}{allow read:if request.auth!=null&&(request.auth.uid==resource.data.uid||resourceAdmin());allow write:if false;}
+// If your admins docs are not keyed by auth uid, change resourceAdmin() to match your admins schema.
