@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
@@ -22,10 +23,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Install Dependencies
-        run: npm ci
+        run: npm install
 
       - name: Validate SEO Files
         run: |
@@ -33,17 +33,18 @@ jobs:
           test -f site-seo.mjs
           test -f vite-plugin-site-seo.mjs
           test -f index.html
+          echo "SEO source files found."
 
       - name: Build Website and Generate SEO Files
         run: npm run build
 
       - name: Verify SEO Output
         run: |
-          test -f dist/sitemap.xml
-          test -f dist/robots.txt
-          test -f dist/llms.txt
-          test -f dist/llms-full.txt
-          test -f dist/site.webmanifest
+          test -s dist/sitemap.xml
+          test -s dist/robots.txt
+          test -s dist/llms.txt
+          test -s dist/llms-full.txt
+          test -s dist/site.webmanifest
           echo "SEO build verification completed."
 
       - name: Deploy to Firebase Hosting
