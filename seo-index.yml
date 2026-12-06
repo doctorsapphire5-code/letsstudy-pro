@@ -1,0 +1,26 @@
+name: SEO indexing
+on:
+  push: { branches: [main] }
+  schedule: [{ cron: "0 */6 * * *" }]
+  workflow_dispatch:
+    inputs:
+      force_all: { description: "Ping every URL (first run)", type: boolean, default: false }
+jobs:
+  seo:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+      GSC_SITE: ${{ secrets.GSC_SITE }}
+      FORCE_ALL: ${{ inputs.force_all }}
+      GOOGLE_INDEXING_JOBS: ${{ vars.GOOGLE_INDEXING_JOBS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: cd seo-build && npm install
+      - run: node seo-build/generate-sitemaps.mjs
+      - uses: google-github-actions/auth@v2
+        with: { credentials_json: "${{ secrets.FIREBASE_SERVICE_ACCOUNT }}" }
+      - run: npx firebase-tools@latest deploy --only hosting --project let-s-study-pro-course
+      - run: node seo-build/submit-indexing.mjs
