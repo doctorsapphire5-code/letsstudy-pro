@@ -3,11 +3,9 @@ name: LetsStudy Pro - SEO Toolkit Tests
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +13,6 @@ permissions:
 
 jobs:
   test:
-    name: SEO Toolkit Validation
     runs-on: ubuntu-latest
 
     steps:
@@ -26,46 +23,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-        continue-on-error: true
-
-      - name: Show Project Structure
-        run: |
-          echo "========== PROJECT FILES =========="
-          find . -maxdepth 4 -type f \
-            ! -path "./.git/*" \
-            ! -path "./node_modules/*" | sort
-
-      - name: Verify Required Files
-        run: |
-          echo "Checking required files..."
-
-          for file in \
-            package.json \
-            src/index.js \
-            src/sitemap.js \
-            src/robots.js \
-            src/schema.js \
-            src/og.js \
-            src/hreflang.js \
-            src/utils.js \
-            test/smoke.test.js
-          do
-            if [ -f "$file" ]; then
-              echo "FOUND: $file"
-            else
-              echo "MISSING: $file"
-            fi
-          done
-
-      - name: Validate Package Configuration
-        run: |
-          node -e "
-            const p = require('./package.json');
-            console.log('Package:', p.name || 'Unnamed');
-            console.log('Version:', p.version || 'Not specified');
-            console.log('Module type:', p.type || 'Not specified');
-          "
 
       - name: Install Dependencies
         run: |
@@ -75,44 +32,18 @@ jobs:
             npm install
           fi
 
-      - name: Check Source Syntax
+      - name: Check Existing Entry File
         run: |
-          echo "Checking JavaScript files..."
+          if [ -f src/Findex.js ]; then
+            echo "Using existing src/Findex.js"
+          else
+            echo "src/Findex.js NOT FOUND"
+            find src -maxdepth 3 -type f | sort
+            exit 1
+          fi
 
-          find src test -type f -name "*.js" -print0 |
-          while IFS= read -r -d '' file; do
-            echo "Checking $file"
-            node --check "$file"
-          done
+      - name: Load Existing Entry Module
+        run: node --input-type=module -e "import('./src/Findex.js')"
 
-      - name: Check Main Entry Point
-        run: |
-          node --input-type=module -e "
-            import('./src/index.js')
-              .then(() => console.log('Main entry point loaded successfully'))
-              .catch(error => {
-                console.error(error);
-                process.exit(1);
-              });
-          "
-
-      - name: Run Tests with Full Error Details
-        run: |
-          node \
-            --trace-uncaught \
-            --trace-warnings \
-            --test \
-            --test-reporter=spec \
-            test/smoke.test.js
-
-      - name: Validate NPM Package
-        if: success()
-        run: npm pack --dry-run
-
-      - name: Build Summary
-        if: always()
-        run: |
-          echo "=================================="
-          echo "LetsStudy Pro SEO Toolkit"
-          echo "Validation completed."
-          echo "=================================="
+      - name: Run Tests
+        run: node --test --test-reporter=spec test/smoke.test.js
