@@ -1,0 +1,93 @@
+
+/**
+ * LetsStudy Pro - International SEO Hreflang
+ * Generate hreflang tags and validate locale clusters.
+ */
+
+import { escapeXml, validateUrl } from './utils.js';
+
+const VALID_HREFLANG =
+  /^(x-default|[a-z]{2,3}(-[A-Z]{2})?)$/;
+
+/**
+ * Generate hreflang link tags.
+ *
+ * @param {Array<{hreflang:string, href:string}>} pairs
+ * @returns {string}
+ */
+export function generateHreflangTags(pairs = []) {
+  const output = [];
+  const seen = new Set();
+
+  for (const pair of pairs) {
+    if (!pair?.hreflang || !pair?.href) continue;
+    if (!VALID_HREFLANG.test(pair.hreflang)) continue;
+    if (!validateUrl(pair.href)) continue;
+
+    const key = `${pair.hreflang}:${pair.href}`;
+
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    output.push(
+      `<link rel="alternate" hreflang="${escapeXml(pair.hreflang)}" href="${escapeXml(pair.href)}">`
+    );
+  }
+
+  return output.join('\n');
+}
+
+/**
+ * Validate an international hreflang cluster.
+ *
+ * @param {Array<{hreflang:string, href:string}>} pairs
+ * @returns {{ok:boolean,warnings:string[]}}
+ */
+export function validateHreflang(pairs = []) {
+  const warnings = [];
+
+  if (!Array.isArray(pairs) || pairs.length === 0) {
+    return {
+      ok: false,
+      warnings: ['No hreflang entries provided']
+    };
+  }
+
+  const tags = new Set();
+  const urls = new Set();
+
+  for (const pair of pairs) {
+    if (!pair?.hreflang || !pair?.href) {
+      warnings.push('Missing hreflang or href');
+      continue;
+    }
+
+    if (!VALID_HREFLANG.test(pair.hreflang)) {
+      warnings.push(`Invalid hreflang code: ${pair.hreflang}`);
+    }
+
+    if (!validateUrl(pair.href)) {
+      warnings.push(`Invalid URL: ${pair.href}`);
+    }
+
+    if (tags.has(pair.hreflang)) {
+      warnings.push(`Duplicate hreflang code: ${pair.hreflang}`);
+    }
+
+    if (urls.has(pair.href)) {
+      warnings.push(`Duplicate URL: ${pair.href}`);
+    }
+
+    tags.add(pair.hreflang);
+    urls.add(pair.href);
+  }
+
+  if (!tags.has('x-default')) {
+    warnings.push('Missing x-default fallback');
+  }
+
+  return {
+    ok: warnings.length === 0,
+    warnings
+  };
+}
