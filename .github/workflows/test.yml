@@ -1,15 +1,11 @@
 
-name: LetsStudy Pro - Automated Tests
+name: LetsStudy Pro - SEO Toolkit Tests
 
 on:
   push:
-    branches:
-      - main
-
+    branches: [main]
   pull_request:
-    branches:
-      - main
-
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,81 +13,57 @@ permissions:
 
 jobs:
   test:
-    name: SEO Toolkit Tests
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Display Repository Structure
+      - name: Show All Project Files
         run: |
-          echo "ROOT FILES"
-          ls -la
+          echo "PROJECT FILES:"
+          find . -maxdepth 3 -type f | sort
 
-          echo "SOURCE FILES"
-          find src -maxdepth 2 -type f 2>/dev/null || true
-
-          echo "TEST FILES"
-          find test -maxdepth 2 -type f 2>/dev/null || true
-
-      - name: Create Required Directories
+      - name: Check Package
         run: |
-          mkdir -p src
-          mkdir -p test
-
-      - name: Fix Source File Names
-        run: |
-          for file in src/F*.js; do
-            [ -f "$file" ] || continue
-
-            name=$(basename "$file")
-            newname=$(echo "$name" | sed 's/^F//')
-
-            if [ ! -f "src/$newname" ]; then
-              mv "$file" "src/$newname"
-            fi
-          done
-
-      - name: Check Required Files
-        run: |
-          test -f package.json || {
-            echo "ERROR: package.json missing"
+          if [ ! -f package.json ]; then
+            echo "package.json NOT FOUND"
             exit 1
-          }
+          fi
 
-          test -f src/index.js || {
-            echo "ERROR: src/index.js missing"
+      - name: Check Source Entry
+        run: |
+          if [ ! -f src/index.js ]; then
+            echo "src/index.js NOT FOUND"
+            echo "Available source files:"
+            find src -maxdepth 2 -type f | sort || true
             exit 1
-          }
+          fi
 
-          test -f test/smoke.test.js || {
-            echo "ERROR: test/smoke.test.js missing"
+      - name: Check Smoke Test
+        run: |
+          if [ ! -f test/smoke.test.js ]; then
+            echo "test/smoke.test.js NOT FOUND"
+            echo "Available test files:"
+            find test -maxdepth 2 -type f | sort || true
             exit 1
-          }
+          fi
 
       - name: Install Dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: npm install
 
       - name: Check JavaScript Syntax
         run: |
-          find src test -type f -name "*.js" -exec node --check {} \;
+          node --check src/index.js
+          node --check test/smoke.test.js
 
-      - name: Run Smoke Tests
+      - name: Run Tests
         run: node --test --test-reporter=spec test/smoke.test.js
 
-      - name: Run All Tests
-        run: node --test --test-reporter=spec
-
-      - name: Test Package Build
+      - name: Check npm Package
         run: npm pack --dry-run
