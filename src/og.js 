@@ -1,0 +1,118 @@
+
+/**
+ * LetsStudy Pro - OpenGraph & Twitter/X SEO
+ * Social Sharing Metadata Generator
+ */
+
+import { escapeXml, validateUrl } from './utils.js';
+
+function tag(property, content) {
+  if (content === undefined || content === null || content === '') {
+    return '';
+  }
+
+  return `<meta property="${escapeXml(property)}" content="${escapeXml(String(content))}">`;
+}
+
+function metaName(name, content) {
+  if (content === undefined || content === null || content === '') {
+    return '';
+  }
+
+  return `<meta name="${escapeXml(name)}" content="${escapeXml(String(content))}">`;
+}
+
+/**
+ * Generate Open Graph metadata.
+ */
+export function generateOgTags(o = {}) {
+  const lines = [
+    tag('og:type', o.type || 'website'),
+    tag('og:title', o.title),
+    tag('og:description', o.description),
+    tag('og:url', o.url && validateUrl(o.url) ? o.url : ''),
+    tag('og:site_name', o.siteName || 'LetsStudy Pro'),
+    tag('og:locale', o.locale || 'en_US')
+  ];
+
+  if (o.image && validateUrl(o.image)) {
+    lines.push(
+      tag('og:image', o.image),
+      tag('og:image:secure_url', o.image),
+      tag('og:image:type', o.imageType || 'image/png')
+    );
+  }
+
+  const alternatives = Array.isArray(o.localeAlternate)
+    ? o.localeAlternate
+    : o.localeAlternate
+      ? [o.localeAlternate]
+      : [];
+
+  for (const locale of alternatives) {
+    lines.push(tag('og:locale:alternate', locale));
+  }
+
+  if (o.imageWidth) lines.push(tag('og:image:width', o.imageWidth));
+  if (o.imageHeight) lines.push(tag('og:image:height', o.imageHeight));
+  if (o.imageAlt) lines.push(tag('og:image:alt', o.imageAlt));
+
+  return lines.filter(Boolean).join('\n');
+}
+
+/**
+ * Generate Twitter/X Card metadata.
+ */
+export function generateTwitterCard(t = {}) {
+  const image = t.image && validateUrl(t.image) ? t.image : '';
+
+  return [
+    metaName('twitter:card', t.card || 'summary_large_image'),
+    metaName('twitter:site', t.site),
+    metaName('twitter:creator', t.creator),
+    metaName('twitter:title', t.title),
+    metaName('twitter:description', t.description),
+    metaName('twitter:image', image),
+    metaName('twitter:image:alt', t.imageAlt)
+  ].filter(Boolean).join('\n');
+}
+
+/**
+ * Validate Open Graph image dimensions.
+ */
+export function validateOgImage({ width, height } = {}) {
+  const warnings = [];
+
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return {
+      ok: false,
+      warnings: ['Valid width and height are required']
+    };
+  }
+
+  const ratio = width / height;
+
+  if (ratio < 1.85 || ratio > 1.95) {
+    warnings.push(
+      `Aspect ratio ${ratio.toFixed(2)} differs from recommended 1.91:1`
+    );
+  }
+
+  if (width < 1200 || height < 630) {
+    warnings.push('Recommended minimum is 1200x630');
+  }
+
+  if (width > 4096 || height > 4096) {
+    warnings.push('Image dimensions exceed 4096px');
+  }
+
+  return {
+    ok: warnings.length === 0,
+    warnings
+  };
+}
