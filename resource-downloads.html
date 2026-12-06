@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="sw"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Downloads | LetsStudy Pro</title><meta name="robots" content="noindex"><link rel="stylesheet" href="resource-style.css"></head>
+<body class="resource-body"><div class="resource-aurora"></div><div class="resource-wrap">
+<nav class="resource-nav"><a class="resource-logo" href="/">LetsStudy<b>Pro</b></a><a class="resource-btn ghost" href="resource-store.html">← Resources</a></nav>
+<header class="resource-hero"><h1>My <span>Downloads</span></h1><p>Premium resources you unlocked. Download again anytime.</p></header>
+<main class="resource-grid" id="g"><div class="resource-skel"></div></main></div>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getFirestore,doc,getDoc,collection,getDocs,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFunctions,httpsCallable}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
+const app=initializeApp({apiKey:"AIzaSyBcOYDfAVKXbkljsyRgI_0rjodBn678tCc",authDomain:"let-s-study-pro-course.firebaseapp.com",projectId:"let-s-study-pro-course",storageBucket:"let-s-study-pro-course.firebasestorage.app",appId:"1:474928293390:web:2bcc2aebf2351c12a9fe5f"});
+const db=getFirestore(app),fn=getFunctions(app,"us-central1"),g=document.getElementById("g");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+onAuthStateChanged(getAuth(app),async u=>{
+ if(!u){location.href="login.html?next=resource-downloads.html";return}
+ const a=await getDocs(query(collection(db,"resourceAccess"),where("uid","==",u.uid)));
+ const rs=(await Promise.all(a.docs.map(d=>getDoc(doc(db,"resources",d.data().resourceId))))).filter(s=>s.exists()).map(s=>({id:s.id,...s.data()}));
+ g.innerHTML=rs.length?rs.map(r=>`<div class="resource-card" style="cursor:default"><img class="resource-thumb" alt="${esc(r.title)}" src="${esc(r.thumbnail||"")}"><div class="resource-info"><h3>${esc(r.title)}</h3><div class="resource-actions"><button class="resource-btn" data-id="${r.id}">⬇ Download</button><a class="resource-btn ghost" href="resources-details.html?id=${r.id}">Details</a></div></div></div>`).join(""):`<div class="resource-empty">No purchases yet. <a href="resource-store.html" style="color:var(--resource-b)">Browse resources</a></div>`});
+g.onclick=async e=>{const id=e.target.dataset.id;if(!id)return;e.target.disabled=true;try{const{data}=await httpsCallable(fn,"resourceDownload")({id});location.href=data.url}catch(er){alert(er.message)}e.target.disabled=false};
+</script></body></html>
