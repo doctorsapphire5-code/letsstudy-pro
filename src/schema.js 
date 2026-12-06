@@ -1,0 +1,434 @@
+
+/**
+ * LetsStudy Pro - Advanced Schema.org JSON-LD Toolkit
+ *
+ * Global Digital Learning & Growth Ecosystem
+ * Learn. Build. Work. Grow.
+ *
+ * Schema.org structured data generator.
+ */
+
+const CTX = 'https://schema.org';
+
+/**
+ * Recursively remove undefined, null and empty values.
+ */
+function strip(obj) {
+  if (Array.isArray(obj)) {
+    return obj
+      .map(value => value && typeof value === 'object'
+        ? strip(value)
+        : value)
+      .filter(value =>
+        value !== undefined &&
+        value !== null &&
+        value !== ''
+      );
+  }
+
+  if (!obj || typeof obj !== 'object') return obj;
+
+  const result = {};
+
+  for (const [key, value] of Object.entries(obj)) {
+    if (value === undefined || value === null || value === '') {
+      continue;
+    }
+
+    if (Array.isArray(value)) {
+      result[key] = strip(value);
+    } else if (typeof value === 'object') {
+      const cleaned = strip(value);
+      if (Object.keys(cleaned).length) {
+        result[key] = cleaned;
+      }
+    } else {
+      result[key] = value;
+    }
+  }
+
+  return result;
+}
+
+function validUrl(value) {
+  if (!value) return false;
+
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function required(value, name) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(`${name} is required`);
+  }
+}
+
+function organizationReference(value) {
+  if (!value) return undefined;
+
+  return typeof value === 'string'
+    ? { '@type': 'Organization', name: value }
+    : value;
+}
+
+/**
+ * Person Schema
+ */
+export function schemaPerson(p = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': 'Person',
+    name: p.name,
+    givenName: p.givenName,
+    familyName: p.familyName,
+    alternateName: p.alternateName,
+    url: p.url,
+    image: p.image,
+    jobTitle: p.jobTitle,
+    worksFor: organizationReference(p.worksFor),
+    sameAs: p.sameAs,
+    email: p.email,
+    address: p.address,
+    knowsAbout: p.knowsAbout,
+    description: p.description
+  });
+}
+
+/**
+ * Organization Schema
+ */
+export function schemaOrganization(o = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': o.type || 'Organization',
+    '@id': o.id || (o.url ? `${o.url.replace(/\/$/, '')}/#organization` : undefined),
+    name: o.name,
+    legalName: o.legalName,
+    alternateName: o.alternateName,
+    url: o.url,
+    logo: o.logo,
+    image: o.image,
+    description: o.description,
+    foundingDate: o.foundingDate,
+    founder: typeof o.founder === 'string'
+      ? { '@type': 'Person', name: o.founder }
+      : o.founder,
+    sameAs: o.sameAs,
+    contactPoint: o.contactPoint,
+    address: o.address,
+    areaServed: o.areaServed,
+    email: o.email,
+    telephone: o.telephone
+  });
+}
+
+/**
+ * Website Schema
+ */
+export function schemaWebSite(s = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': 'WebSite',
+    '@id': s.id || (s.url ? `${s.url.replace(/\/$/, '')}/#website` : undefined),
+    name: s.name,
+    alternateName: s.alternateName,
+    url: s.url,
+    description: s.description,
+    inLanguage: s.lang || 'en',
+    publisher: organizationReference(s.publisher),
+    potentialAction: s.searchUrl ? {
+      '@type': 'SearchAction',
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: `${s.searchUrl}{search_term_string}`
+      },
+      'query-input': 'required name=search_term_string'
+    } : undefined
+  });
+}
+
+/**
+ * Product Schema
+ */
+export function schemaProduct(p = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': 'Product',
+    name: p.name,
+    image: p.image,
+    description: p.description,
+    sku: p.sku,
+    brand: p.brand
+      ? { '@type': 'Brand', name: p.brand }
+      : undefined,
+    offers: p.price !== undefined ? {
+      '@type': 'Offer',
+      url: p.url,
+      priceCurrency: p.currency || 'USD',
+      price: String(p.price),
+      availability: `https://schema.org/${p.availability || 'InStock'}`,
+      itemCondition: `https://schema.org/${p.condition || 'NewCondition'}`
+    } : undefined,
+    aggregateRating: p.rating !== undefined ? {
+      '@type': 'AggregateRating',
+      ratingValue: String(p.rating),
+      reviewCount: p.reviewCount !== undefined
+        ? String(p.reviewCount)
+        : undefined,
+      bestRating: String(p.bestRating || 5)
+    } : undefined
+  });
+}
+
+/**
+ * Article / BlogPosting Schema
+ */
+export function schemaArticle(a = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': a.type || 'Article',
+    headline: a.headline,
+    description: a.description,
+    image: a.image,
+    datePublished: a.datePublished,
+    dateModified: a.dateModified || a.datePublished,
+    author: typeof a.author === 'string'
+      ? { '@type': 'Person', name: a.author }
+      : a.author,
+    publisher: organizationReference(a.publisher),
+    mainEntityOfPage: a.url
+      ? { '@type': 'WebPage', '@id': a.url }
+      : undefined,
+    inLanguage: a.lang || 'en',
+    articleSection: a.section,
+    keywords: a.keywords
+  });
+}
+
+/**
+ * FAQPage Schema
+ */
+export function schemaFAQPage(faqs = []) {
+  if (!Array.isArray(faqs)) {
+    throw new Error('schemaFAQPage: FAQs must be an array');
+  }
+
+  const questions = faqs
+    .filter(f => f?.question?.trim() && f?.answer?.trim())
+    .map(f => ({
+      '@type': 'Question',
+      name: f.question.trim(),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: f.answer.trim()
+      }
+    }));
+
+  if (!questions.length) {
+    throw new Error('schemaFAQPage: At least one valid FAQ is required');
+  }
+
+  return {
+    '@context': CTX,
+    '@type': 'FAQPage',
+    mainEntity: questions
+  };
+}
+
+/**
+ * BreadcrumbList Schema
+ */
+export function schemaBreadcrumbList(items = []) {
+  if (!Array.isArray(items)) {
+    throw new Error('Breadcrumb items must be an array');
+  }
+
+  return strip({
+    '@context': CTX,
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.name,
+      item: item.url
+    }))
+  });
+}
+
+/**
+ * Course Schema
+ */
+export function schemaCourse(c = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': 'Course',
+    name: c.name,
+    description: c.description,
+    provider: c.provider ? {
+      '@type': 'Organization',
+      name: c.provider,
+      sameAs: c.providerUrl
+    } : undefined,
+    url: c.url,
+    image: c.image,
+    inLanguage: c.lang || 'en',
+    educationalLevel: c.level,
+    courseCode: c.courseCode,
+    offers: c.price !== undefined ? {
+      '@type': 'Offer',
+      price: String(c.price),
+      priceCurrency: c.currency || 'USD',
+      category: c.priceCategory
+    } : undefined,
+    hasCourseInstance: c.duration ? {
+      '@type': 'CourseInstance',
+      courseMode: c.mode || 'online',
+      courseWorkload: c.duration
+    } : undefined
+  });
+}
+
+/**
+ * Service Schema
+ */
+export function schemaService(s = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': 'Service',
+    name: s.name,
+    description: s.description,
+    provider: organizationReference(s.provider),
+    serviceType: s.serviceType,
+    areaServed: s.areaServed,
+    url: s.url,
+    offers: s.price !== undefined ? {
+      '@type': 'Offer',
+      price: String(s.price),
+      priceCurrency: s.currency || 'USD'
+    } : undefined
+  });
+}
+
+/**
+ * LocalBusiness Schema
+ */
+export function schemaLocalBusiness(b = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': b.type || 'LocalBusiness',
+    name: b.name,
+    image: b.image,
+    description: b.description,
+    address: b.address ? {
+      '@type': 'PostalAddress',
+      streetAddress: b.address.street,
+      addressLocality: b.address.city,
+      addressRegion: b.address.region,
+      postalCode: b.address.postalCode,
+      addressCountry: b.address.country
+    } : undefined,
+    geo: b.geo ? {
+      '@type': 'GeoCoordinates',
+      latitude: b.geo.lat,
+      longitude: b.geo.lng
+    } : undefined,
+    telephone: b.phone,
+    url: b.url,
+    openingHours: b.hours,
+    priceRange: b.priceRange
+  });
+}
+
+/**
+ * Review Schema
+ */
+export function schemaReview(r = {}) {
+  const rating = Number(r.rating);
+
+  if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+    throw new Error('schemaReview: Rating must be between 1 and 5');
+  }
+
+  return strip({
+    '@context': CTX,
+    '@type': 'Review',
+    itemReviewed: r.item ? {
+      '@type': r.itemType || 'Thing',
+      name: r.item
+    } : undefined,
+    reviewRating: {
+      '@type': 'Rating',
+      ratingValue: String(rating),
+      bestRating: String(r.bestRating || 5)
+    },
+    name: r.title,
+    author: r.author ? {
+      '@type': 'Person',
+      name: r.author
+    } : undefined,
+    reviewBody: r.body,
+    datePublished: r.date
+  });
+}
+
+/**
+ * JobPosting Schema
+ */
+export function schemaJobPosting(j = {}) {
+  return strip({
+    '@context': CTX,
+    '@type': 'JobPosting',
+    title: j.title,
+    description: j.description,
+    datePosted: j.datePosted,
+    validThrough: j.validThrough,
+    employmentType: j.employmentType,
+    hiringOrganization: j.org ? {
+      '@type': 'Organization',
+      name: j.org,
+      sameAs: j.orgUrl,
+      logo: j.orgLogo
+    } : undefined,
+    jobLocation: j.location ? {
+      '@type': 'Place',
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: j.location,
+        addressRegion: j.region,
+        addressCountry: j.country
+      }
+    } : undefined,
+    jobLocationType: j.jobLocationType,
+    applicantLocationRequirements: j.applicantLocationRequirements,
+    baseSalary: j.salary !== undefined ? {
+      '@type': 'MonetaryAmount',
+      currency: j.currency || 'USD',
+      value: {
+        '@type': 'QuantitativeValue',
+        value: String(j.salary),
+        unitText: j.salaryUnit || 'MONTH'
+      }
+    } : undefined
+  });
+}
+
+/**
+ * JSON-LD script generator.
+ * Escapes HTML-sensitive characters inside JSON.
+ */
+export function jsonLdScript(schema) {
+  if (!schema || typeof schema !== 'object') {
+    throw new Error('jsonLdScript: A valid schema object is required');
+  }
+
+  const json = JSON.stringify(schema, null, 2)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+
+  return `<script type="application/ld+json">\n${json}\n</script>`;
+}
