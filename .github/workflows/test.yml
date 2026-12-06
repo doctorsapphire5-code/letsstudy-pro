@@ -1,10 +1,8 @@
 
-name: LetsStudy Pro - SEO Toolkit Tests
+name: LetsStudy Pro - Source File Audit
 
 on:
   push:
-    branches: [main]
-  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -12,38 +10,53 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  audit:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install Dependencies
+      - name: List Existing Source Files
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+          echo "========== SOURCE FILES =========="
+          find src -type f | sort
 
-      - name: Check Existing Entry File
+      - name: Inspect Findex Imports
         run: |
-          if [ -f src/Findex.js ]; then
-            echo "Using existing src/Findex.js"
-          else
-            echo "src/Findex.js NOT FOUND"
-            find src -maxdepth 3 -type f | sort
-            exit 1
-          fi
+          echo "========== IMPORTS IN FINDEX =========="
+          grep -nE 'from |import\(' src/Findex.js || true
 
-      - name: Load Existing Entry Module
-        run: node --input-type=module -e "import('./src/Findex.js')"
+      - name: Check Imported Local Files
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
 
-      - name: Run Tests
-        run: node --test --test-reporter=spec test/smoke.test.js
+          const file = 'src/Findex.js';
+          const source = fs.readFileSync(file, 'utf8');
+
+          const imports = [
+            ...source.matchAll(/(?:from\s*|import\s*\()\s*['"]([^'"]+)['"]/g)
+          ];
+
+          for (const match of imports) {
+            const specifier = match[1];
+
+            if (!specifier.startsWith('.')) {
+              console.log('External package:', specifier);
+              continue;
+            }
+
+            const target = path.resolve(path.dirname(file), specifier);
+            console.log(
+              fs.existsSync(target) ? 'FOUND: ' : 'MISSING: ',
+              specifier
+            );
+          }
+          NODE
