@@ -1,0 +1,165 @@
+
+/**
+ * LetsStudy Pro SEO Toolkit CLI
+ * Generate SEO files for https://letsstudy.pro
+ */
+
+import {
+  readFileSync,
+  writeFileSync,
+  existsSync,
+  mkdirSync
+} from 'node:fs';
+
+import { argv, exit } from 'node:process';
+
+import {
+  generateLlmsTxt,
+  generateRobotsTxt,
+  generateSitemap,
+  schemaOrganization,
+  jsonLdScript
+} from '../src/index.js';
+
+const [, , cmd, ...rest] = argv;
+
+const SITE = {
+  name: 'LetsStudy Pro',
+  url: 'https://letsstudy.pro',
+  title: 'LetsStudy Pro - Global Digital Learning & Growth Ecosystem',
+  description:
+    'LetsStudy Pro is a global digital learning and growth ecosystem connecting people, knowledge, technology, businesses and opportunities through one integrated digital platform.',
+  logo: 'https://letsstudy.pro/logo.png'
+};
+
+const HELP = `
+LetsStudy Pro SEO Toolkit
+
+Commands:
+  init              Generate all SEO files
+  llmstxt [file]    Generate llms.txt
+  robots [file]     Generate robots.txt
+  sitemap [file]    Generate sitemap.xml
+  schema:org [file] Generate Organization JSON-LD
+  help              Show help
+
+Examples:
+  node bin/cli.js init
+  node bin/cli.js llmstxt llms.config.json
+  node bin/cli.js robots robots.config.json
+  node bin/cli.js sitemap urls.json
+`;
+
+function loadConfig(file) {
+  if (!file) {
+    console.error('Missing config file argument');
+    exit(1);
+  }
+
+  if (!existsSync(file)) {
+    console.error(`Config file not found: ${file}`);
+    exit(1);
+  }
+
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    console.error('Invalid JSON:', error.message);
+    exit(1);
+  }
+}
+
+function saveFile(file, content) {
+  writeFileSync(file, content, 'utf8');
+  console.log(`✓ Generated: ${file}`);
+}
+
+switch (cmd) {
+
+  case 'init': {
+    const llms = generateLlmsTxt({
+      title: SITE.title,
+      summary: SITE.description,
+      sections: [
+        {
+          title: 'Main Platform',
+          links: [
+            { text: 'Homepage', url: SITE.url },
+            { text: 'Courses', url: `${SITE.url}/courses.html` },
+            { text: 'Careers', url: `${SITE.url}/careers.html` },
+            { text: 'Scholarships', url: `${SITE.url}/scholarships.html` },
+            { text: 'Resources', url: `${SITE.url}/resources.html` }
+          ]
+        },
+        {
+          title: 'Learning and Growth',
+          links: [
+            { text: 'Videos', url: `${SITE.url}/videos.html` },
+            { text: 'Teachers', url: `${SITE.url}/teachers.html` },
+            { text: 'Premium', url: `${SITE.url}/premium.html` }
+          ]
+        }
+      ]
+    });
+
+    const robots = generateRobotsTxt({
+      sitemap: `${SITE.url}/sitemap.xml`,
+      aiCrawlers: 'allow'
+    });
+
+    const org = schemaOrganization({
+      name: SITE.name,
+      url: SITE.url,
+      logo: SITE.logo,
+      description: SITE.description
+    });
+
+    saveFile('llms.txt', llms);
+    saveFile('robots.txt', robots);
+    saveFile(
+      'organization.jsonld',
+      JSON.stringify(org, null, 2)
+    );
+
+    console.log('LetsStudy Pro SEO initialization completed.');
+    break;
+  }
+
+  case 'llmstxt': {
+    const cfg = loadConfig(rest[0]);
+    process.stdout.write(generateLlmsTxt(cfg));
+    break;
+  }
+
+  case 'robots': {
+    const cfg = loadConfig(rest[0]);
+    process.stdout.write(generateRobotsTxt(cfg));
+    break;
+  }
+
+  case 'sitemap': {
+    const urls = loadConfig(rest[0]);
+    process.stdout.write(generateSitemap(urls));
+    break;
+  }
+
+  case 'schema:org': {
+    const cfg = loadConfig(rest[0]);
+    process.stdout.write(
+      jsonLdScript(schemaOrganization(cfg))
+    );
+    break;
+  }
+
+  case 'help':
+  case '--help':
+  case '-h':
+  case undefined:
+    console.log(HELP);
+    break;
+
+  default:
+    console.error(`Unknown command: ${cmd}`);
+    console.log(HELP);
+    exit(1);
+}
