@@ -5,9 +5,11 @@ on:
   push:
     branches:
       - main
+
   pull_request:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
@@ -15,13 +17,14 @@ permissions:
 
 jobs:
   test:
-    name: Run Tests - Node ${{ matrix.node }}
+    name: Tests - Node ${{ matrix.node }}
+
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
-        node: [18, 20, 22]
+        node: [20, 22, 24]
 
     steps:
       - name: Checkout Repository
@@ -32,20 +35,33 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
-      - name: Check Node Version
+      - name: Check Node.js
         run: node --version
 
-      - name: Check Test Files
+      - name: Check Project Files
         run: |
-          if [ ! -d "test" ]; then
-            echo "Test directory not found"
+          test -f package.json || {
+            echo "ERROR: package.json not found"
             exit 1
-          fi
+          }
 
-          if ! ls test/*.test.js >/dev/null 2>&1; then
-            echo "No test files found"
+          test -f src/index.js || {
+            echo "ERROR: src/index.js not found"
             exit 1
-          fi
+          }
 
-      - name: Run Automated Tests
-        run: node --test test/*.test.js
+          test -f test/smoke.test.js || {
+            echo "ERROR: test/smoke.test.js not found"
+            exit 1
+          }
+
+      - name: Check JavaScript Syntax
+        run: |
+          node --check src/index.js
+          node --check test/smoke.test.js
+
+      - name: Run Smoke Tests
+        run: node --test test/smoke.test.js
+
+      - name: Run All Tests
+        run: node --test
