@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="sw"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resource Sales | LetsStudy Pro Admin</title><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="resource-style.css">
+<style>.resource-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:20px 0}.resource-kpi div{padding:18px;border-radius:var(--resource-r);border:1px solid var(--resource-line);background:var(--resource-card)}.resource-kpi b{display:block;font-size:1.7rem}.resource-tw{overflow:auto;border:1px solid var(--resource-line);border-radius:var(--resource-r)}table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--resource-line);white-space:nowrap}th{color:var(--resource-mute)}.ok{color:var(--resource-b)}.wait{color:var(--resource-c)}</style></head>
+<body class="resource-body"><div class="resource-aurora"></div><div class="resource-wrap">
+<nav class="resource-nav"><a class="resource-logo" href="/">LetsStudy<b>Pro</b> · Admin</a></nav>
+<h1 style="font-size:2rem">Resource <span style="color:var(--resource-b)">Sales</span></h1>
+<div class="resource-kpi" id="k"></div><div class="resource-tw"><table><thead><tr><th>Date</th><th>Resource</th><th>User</th><th>Amount</th><th>Status</th></tr></thead><tbody id="t"></tbody></table></div><br><br></div>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getFirestore,collection,getDocs,query,orderBy,limit}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const app=initializeApp({apiKey:"AIzaSyBcOYDfAVKXbkljsyRgI_0rjodBn678tCc",authDomain:"let-s-study-pro-course.firebaseapp.com",projectId:"let-s-study-pro-course",appId:"1:474928293390:web:2bcc2aebf2351c12a9fe5f"});
+const db=getFirestore(app),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+// No client-side admin check: Firestore rules (resource-firestore.rules) protect this data.
+onAuthStateChanged(getAuth(app),async()=>{try{
+ const s=await getDocs(query(collection(db,"resourceOrders"),orderBy("createdAt","desc"),limit(200)));const o=s.docs.map(d=>({id:d.id,...d.data()}));
+ const paid=o.filter(x=>x.status==="paid"),rev={};paid.forEach(x=>rev[x.currency]=(rev[x.currency]||0)+x.amount);
+ k.innerHTML=`<div><b>${paid.length}</b>Paid orders</div><div><b>${o.length-paid.length}</b>Pending</div>`+Object.entries(rev).map(([c,v])=>`<div><b>${c} ${v.toLocaleString()}</b>Revenue</div>`).join("");
+ t.innerHTML=o.map(x=>`<tr><td>${x.createdAt?.toDate?.().toLocaleString()||""}</td><td>${esc(x.resourceId)}</td><td>${esc(x.uid.slice(0,8))}…</td><td>${esc(x.currency)} ${Number(x.amount).toLocaleString()}</td><td class="${x.status==="paid"?"ok":"wait"}">${esc(x.status)}</td></tr>`).join("")
+}catch(e){k.innerHTML="<div>No permission or no data.</div>"}});
+const k=document.getElementById("k"),t=document.getElementById("t");
+</script></body></html>
