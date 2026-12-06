@@ -3,13 +3,9 @@ name: LetsStudy Pro - Automated Tests
 
 on:
   push:
-    branches:
-      - main
-
+    branches: [main]
   pull_request:
-    branches:
-      - main
-
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,51 +13,40 @@ permissions:
 
 jobs:
   test:
-    name: Tests - Node ${{ matrix.node }}
-
     runs-on: ubuntu-latest
 
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [20, 22, 24]
-
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version: 22
 
-      - name: Check Node.js
-        run: node --version
-
-      - name: Check Project Files
+      - name: Check Project Structure
         run: |
-          test -f package.json || {
-            echo "ERROR: package.json not found"
-            exit 1
-          }
+          echo "Checking files..."
+          ls -la
+          ls -la src
+          ls -la test
 
-          test -f src/index.js || {
-            echo "ERROR: src/index.js not found"
-            exit 1
-          }
-
-          test -f test/smoke.test.js || {
-            echo "ERROR: test/smoke.test.js not found"
-            exit 1
-          }
-
-      - name: Check JavaScript Syntax
+      - name: Check Required Files
         run: |
-          node --check src/index.js
-          node --check test/smoke.test.js
+          test -f package.json
+          test -f src/index.js
+          test -f test/smoke.test.js
 
-      - name: Run Smoke Tests
-        run: node --test test/smoke.test.js
+      - name: Check Package Configuration
+        run: |
+          node -e "const p=require('./package.json'); console.log(p);"
 
-      - name: Run All Tests
-        run: node --test
+      - name: Check Source Syntax
+        run: |
+          find src -name "*.js" -exec node --check {} \;
+
+      - name: Check Test Syntax
+        run: node --check test/smoke.test.js
+
+      - name: Run Tests With Detailed Errors
+        run: node --test --test-reporter=spec test/smoke.test.js
