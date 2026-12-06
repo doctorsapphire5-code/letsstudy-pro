@@ -1,0 +1,51 @@
+
+name: LetsStudy Pro - Automated Tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run Tests - Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Check Node Version
+        run: node --version
+
+      - name: Check Test Files
+        run: |
+          if [ ! -d "test" ]; then
+            echo "Test directory not found"
+            exit 1
+          fi
+
+          if ! ls test/*.test.js >/dev/null 2>&1; then
+            echo "No test files found"
+            exit 1
+          fi
+
+      - name: Run Automated Tests
+        run: node --test test/*.test.js
