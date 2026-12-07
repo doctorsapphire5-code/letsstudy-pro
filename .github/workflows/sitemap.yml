@@ -23,7 +23,8 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Get GitHub repository files
+
+      # 1. Checkout GitHub Repository
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
@@ -35,11 +36,11 @@ jobs:
         with:
           node-version: 22
 
-      # 3. Install Firebase Web SDK
+      # 3. Install Firebase SDK
       - name: Install Firebase SDK
         run: npm install --no-save --package-lock=false firebase
 
-      # 4. Generate sitemap from HTML and Firestore
+      # 4. Generate Sitemap
       - name: Generate Sitemap
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
@@ -47,14 +48,24 @@ jobs:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
         run: node scripts/generate-sitemap.js
 
-      # 5. Check generated sitemap
+      # 5. Validate Sitemap
       - name: Validate Sitemap
         run: |
-          test -s sitemap.xml
-          echo "Total URLs:"
-          grep -c "<loc>" sitemap.xml
+          if [ ! -s sitemap.xml ]; then
+            echo "Sitemap file is missing or empty"
+            exit 1
+          fi
 
-      # 6. Save sitemap to GitHub
+          URL_COUNT=$(grep -c "<loc>" sitemap.xml || true)
+
+          echo "Total Sitemap URLs: $URL_COUNT"
+
+          if [ "$URL_COUNT" -eq 0 ]; then
+            echo "No URLs found"
+            exit 1
+          fi
+
+      # 6. Commit and Push Sitemap to GitHub
       - name: Commit Sitemap to GitHub
         run: |
           git config user.name "github-actions[bot]"
@@ -66,8 +77,6 @@ jobs:
             echo "Sitemap has no changes"
           else
             git commit -m "Automated sitemap update"
-
-            git pull --rebase origin main
             git push origin HEAD:main
           fi
 
@@ -75,7 +84,7 @@ jobs:
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 
-      # 8. Deploy to Firebase Hosting
+      # 8. Deploy Firebase Hosting
       - name: Deploy Firebase Hosting
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
@@ -85,12 +94,14 @@ jobs:
             --project let-s-study-pro-course \
             --token "$FIREBASE_TOKEN"
 
-      # 9. Verify live sitemap
+      # 9. Verify Live Sitemap
       - name: Verify Live Sitemap
         run: |
           curl --fail --silent --show-error \
             https://www.letsstudy.pro/sitemap.xml \
             -o live-sitemap.xml
+
+          echo "Sitemap deployed successfully"
 
           echo "Live Sitemap URL count:"
           grep -c "<loc>" live-sitemap.xml
