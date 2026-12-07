@@ -1,7 +1,14 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Log in | LetsStudy Pro</title><meta name="description" content="Log in to LetsStudy Pro to continue your courses, scholarships and career tools."><meta name="robots" content="noindex,follow"><link rel="canonical" href="https://letsstudy.pro/login.html">
-<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><meta name="theme-color" content="#06121f"><link rel="stylesheet" href="auth-style.css"></head>
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><meta name="theme-color" content="#06121f"><link rel="stylesheet" href="auth-style.css">
+<style>
+.a-ok{text-align:center;padding:8px 0}
+.a-ok[hidden]{display:none}
+.a-ok-ic{width:64px;height:64px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;font-size:30px;color:#fff;background:linear-gradient(135deg,#22c55e,#16a34a);animation:okpop .4s ease}
+.a-ok .a-btn{display:inline-flex;justify-content:center;margin-top:18px;width:100%;text-decoration:none;box-sizing:border-box}
+@keyframes okpop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+</style></head>
 <body class="a-login" data-page="login">
 <div class="a-shell"><aside class="a-brand" data-lit="learn"><a class="a-logo" href="/"><span class="a-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>LetsStudy Pro</a>
 <div class="a-verbs" aria-hidden="true"><span class="l">Learn.</span><span class="b">Build.</span><span class="w">Work.</span><span class="g">Grow.</span></div>
@@ -14,5 +21,35 @@
 <div class="a-row"><span></span><a href="reset-password.html">Forgot password?</a></div>
 <button class="a-btn pri" type="submit">Log in</button></form><p class="a-msg" id="msg" role="alert" aria-live="polite"></p>
 <p class="a-foot">New to LetsStudy Pro? <a data-keep href="register.html">Create an account</a></p>
+
+<section class="a-ok" id="ok" hidden aria-live="polite">
+<div class="a-ok-ic" aria-hidden="true">&#10003;</div>
+<h1>You're logged in</h1>
+<p class="a-sub" id="ok-name">Welcome back.</p>
+<a class="a-btn pri" id="ok-go" href="dashboard.html">Go to dashboard</a>
+</section>
+
 </div></main></div>
-<script type="module" src="auth-core.js"></script></body></html>
+<script type="module" src="auth-core.js"></script>
+<script>
+/* Call window.showLoginSuccess(user) from auth-core.js after a successful login
+   (instead of redirecting). Or dispatch: document.dispatchEvent(new CustomEvent('ls:login-success',{detail:{user:user}})) */
+window.showLoginSuccess = function (user) {
+  var box = document.querySelector('.a-box');
+  Array.prototype.forEach.call(box.children, function (el) {
+    if (el.id !== 'ok') el.hidden = true;
+  });
+  var name = user && (user.displayName || user.email);
+  document.getElementById('ok-name').textContent = name ? 'Welcome back, ' + name + '.' : 'Welcome back.';
+  var next = new URLSearchParams(location.search).get('next');
+  if (next && /^[\w\-./?=&%]+$/.test(next) && next.indexOf('//') === -1 && next.charAt(0) !== '/') {
+    document.getElementById('ok-go').href = next;
+  }
+  document.getElementById('ok').hidden = false;
+  document.getElementById('ok-go').focus();
+};
+document.addEventListener('ls:login-success', function (e) {
+  window.showLoginSuccess(e.detail && e.detail.user);
+});
+</script>
+</body></html>
