@@ -1,290 +1,82 @@
 
-import fs from "node:fs";
-import path from "node:path";
+const fs = require("fs");
+const path = require("path");
 
-import { initializeApp } from "firebase/app";
-import {
+const { initializeApp } = require("firebase/app");
+const {
   getFirestore,
   collection,
-  getDocs
-} from "firebase/firestore";
+  getDocs,
+  query,
+  where
+} = require("firebase/firestore");
 
-// ==========================================
+// ======================================
 // CONFIGURATION
-// ==========================================
+// ======================================
 
-const DOMAIN = "https://www.letsstudy.pro";
-const ROOT = process.cwd();
-const OUTPUT = path.join(ROOT, "sitemap.xml");
+const SITE_URL = "https://www.letsstudy.pro";
+const ROOT_DIR = path.join(__dirname, "..");
+const OUTPUT_FILE = path.join(ROOT_DIR, "sitemap.xml");
 
 const firebaseConfig = {
   apiKey: process.env.FIREBASE_API_KEY,
   authDomain: "let-s-study-pro-course.firebaseapp.com",
   projectId: "let-s-study-pro-course",
   storageBucket: "let-s-study-pro-course.firebasestorage.app",
-  messagingSenderId: "474928293390",
-  appId: "1:474928293390:web:2bcc2aebf2351c12a9fe5f"
+  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || "",
+  appId: process.env.FIREBASE_APP_ID || ""
 };
 
-// ==========================================
-// FIRESTORE COLLECTIONS
-// ==========================================
+// ======================================
+// PUBLIC COLLECTIONS ONLY
+// ======================================
 
-const COLLECTIONS = [
-  "accountPreferences",
-  "activityLogs",
-  "admins",
-  "aiConfigs",
-  "aiEmbed",
-  "announcements",
-  "automationIntegrations",
-  "automationScheduleActivity",
-  "blocks",
-  "blogPosts",
-  "bookmarks",
-  "businessContacts",
-  "businessInquiries",
-  "business_ads",
-  "businesses",
-  "calendarEvents",
-  "careers",
-  "cart",
-  "certificateTemplates",
-  "certificates",
-  "channelSubscribes",
-  "channels",
-  "comments",
-  "community",
-  "communityComments",
-  "communityGroupMembers",
-  "communityNotifications",
-  "communityPosts",
-  "communityReports",
-  "communityTopics",
-  "connections",
-  "conservations",
-  "courseFAQs",
-  "courses",
-  "creators",
-  "enrollments",
-  "features",
-  "feedback",
-  "follows",
-  "freelancees",
-  "freelancer",
-  "freelancers",
-  "groupCategories",
-  "groupMembers",
-  "groups",
-  "instructorApplications",
-  "lessons",
-  "marketingOrders",
-  "marketplace",
-  "modules",
-  "notifications",
-  "orders",
-  "partnerships",
-  "payments",
-  "playlists",
-  "playlistsVideos",
-  "postLikes",
-  "postSaves",
-  "posts",
-  "premiumAI",
-  "premiumAnalytics",
-  "premiumCommunityPosts",
-  "premiumCourseAnnouncements",
-  "premiumCourseAssignments",
-  "premiumCourseCertificates",
-  "premiumCourseFAQs",
-  "premiumCourseModules",
-  "premiumCourseNotifications",
-  "premiumCourseQuestions",
-  "premiumCourseQuizzes",
-  "premiumCourseResources",
-  "premiumCourses",
-  "premiumMembers",
-  "premiumPlans",
-  "profiles",
-  "progress",
-  "quizQuestions",
-  "quizResults",
-  "quizzes",
-  "resources",
-  "scholarships",
-  "schoolsOrganizations",
-  "searchIndex",
-  "services",
-  "smsCompaigns",
-  "sponsors",
-  "supportReplies",
-  "supportTickets",
-  "systemSettings",
-  "teachers",
-  "testimonials",
-  "translations",
-  "userSettings",
-  "users",
-  "videoCategories",
-  "videoComment",
-  "videoOrders",
-  "videoReport",
-  "videoSettings",
-  "videoViews",
-  "videolikes",
-  "videos",
-  "wallets",
-  "whatsappCompaigns",
-  "withdrawals"
-];
-
-// ==========================================
-// PUBLIC ROUTES
-// Hakikisha zinaendana na website halisi.
-// ==========================================
-
-const ROUTES = {
-  courses: "/course/{slug}",
-  premiumCourses: "/premium-course/{slug}",
-  lessons: "/lesson/{slug}",
-  blogPosts: "/blog/{slug}",
-  posts: "/post/{slug}",
-  communityPosts: "/community/post/{slug}",
-  premiumCommunityPosts: "/premium-community/post/{slug}",
-  scholarships: "/scholarship/{slug}",
-  services: "/service/{slug}",
-  careers: "/career/{slug}",
-  videos: "/video/{slug}",
-  playlists: "/playlist/{slug}",
-  businesses: "/business/{slug}",
-  resources: "/resource/{slug}",
-  marketplace: "/marketplace/{slug}",
-  freelancers: "/freelancer/{slug}",
-  freelancer: "/freelancer/{slug}",
-  channels: "/channel/{slug}",
-  groups: "/group/{slug}",
-  teachers: "/teacher/{slug}",
-  creators: "/creator/{slug}",
-  premiumCourseModules: "/premium-course/module/{slug}",
-  premiumCourseResources: "/premium-course/resource/{slug}",
-  premiumCourseAssignments: "/premium-course/assignment/{slug}",
-  premiumCourseQuizzes: "/premium-course/quiz/{slug}",
-  premiumCourseCertificates: "/premium-course/certificate/{slug}",
-  premiumCourseQuestions: "/premium-course/question/{slug}"
+const COLLECTIONS = {
+  courses: "course",
+  premiumCourses: "premium-course",
+  lessons: "lesson",
+  resources: "resource",
+  blogPosts: "blog",
+  services: "service",
+  scholarships: "scholarship",
+  videos: "video",
+  posts: "post",
+  communityPosts: "community-post",
+  premiumCommunityPosts: "premium-community-post",
+  businesses: "business",
+  careers: "career",
+  playlists: "playlist",
+  channels: "channel",
+  groups: "group",
+  freelancers: "freelancer",
+  freelancer: "freelancer",
+  marketplace: "marketplace",
+  teachers: "teacher",
+  creators: "creator",
+  testimonials: "testimonial",
+  announcements: "announcement",
+  courseFAQs: "course-faq",
+  premiumCourseFAQs: "premium-course-faq",
+  premiumCourseResources: "premium-course-resource",
+  premiumCourseAssignments: "premium-course-assignment",
+  premiumCourseQuizzes: "premium-course-quiz",
+  premiumCourseCertificates: "premium-course-certificate",
+  premiumCourseQuestions: "premium-course-question",
+  premiumCourseAnnouncements: "premium-course-announcement",
+  schoolsOrganizations: "school",
+  partnerships: "partnership",
+  sponsors: "sponsor",
+  certificateTemplates: "certificate-template",
+  features: "feature",
+  groupCategories: "group-category",
+  videoCategories: "video-category",
+  communityTopics: "community-topic"
 };
 
-// Collections ambazo hazipaswi kuchapishwa.
-// Tunazichunguza kwa idadi tu ikiwa Rules zinaruhusu.
-const SENSITIVE_COLLECTIONS = new Set([
-  "accountPreferences",
-  "activityLogs",
-  "admins",
-  "aiConfigs",
-  "automationIntegrations",
-  "automationScheduleActivity",
-  "bookmarks",
-  "businessContacts",
-  "businessInquiries",
-  "calendarEvents",
-  "cart",
-  "channelSubscribes",
-  "comments",
-  "communityGroupMembers",
-  "communityNotifications",
-  "communityReports",
-  "connections",
-  "enrollments",
-  "feedback",
-  "follows",
-  "groupMembers",
-  "instructorApplications",
-  "marketingOrders",
-  "notifications",
-  "orders",
-  "payments",
-  "postLikes",
-  "postSaves",
-  "premiumAnalytics",
-  "premiumMembers",
-  "progress",
-  "quizResults",
-  "supportReplies",
-  "supportTickets",
-  "userSettings",
-  "users",
-  "wallets",
-  "withdrawals",
-  "videoOrders",
-  "videoReport",
-  "videoViews",
-  "videolikes",
-  "videoComment",
-  "smsCompaigns",
-  "whatsappCompaigns"
-]);
-
-const IGNORE_DIRS = new Set([
-  ".git",
-  ".github",
-  ".firebase",
-  "node_modules",
-  "scripts",
-  "functions"
-]);
-
-const IGNORE_FILES = new Set([
-  "404.html",
-  "login.html",
-  "admin.html",
-  "dashboard.html"
-]);
-
-const urls = new Map();
-
-// ==========================================
-// HELPERS
-// ==========================================
-
-function xmlEscape(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
-
-function addUrl(rawUrl, lastmod) {
-  if (!rawUrl) return false;
-
-  try {
-    const url = new URL(rawUrl, DOMAIN);
-
-    if (url.protocol !== "https:") return false;
-    if (url.hostname !== "www.letsstudy.pro") return false;
-    if (url.search || url.hash) return false;
-
-    const date = lastmod
-      ? new Date(lastmod)
-      : new Date();
-
-    const validDate = Number.isNaN(date.getTime())
-      ? new Date()
-      : date;
-
-    const before = urls.size;
-
-    urls.set(
-      url.href,
-      validDate.toISOString().slice(0, 10)
-    );
-
-    return urls.size > before;
-  } catch {
-    console.warn("Invalid URL:", rawUrl);
-    return false;
-  }
-}
+// ======================================
+// PUBLIC DOCUMENT FILTER
+// ======================================
 
 function isPublicDocument(data) {
   return (
@@ -297,226 +89,226 @@ function isPublicDocument(data) {
   );
 }
 
-function getLastModified(data, document) {
-  const fields = [
-    data.updatedAt,
-    data.updated_at,
-    data.publishedAt,
-    data.createdAt
-  ];
+// ======================================
+// URL GENERATOR USING DOCUMENT ID
+// ======================================
 
-  for (const value of fields) {
-    if (value?.toDate) return value.toDate();
+function getDocumentUrl(collectionName, documentId) {
+  const route = COLLECTIONS[collectionName];
 
-    if (typeof value === "string" || typeof value === "number") {
-      const date = new Date(value);
-      if (!Number.isNaN(date.getTime())) return date;
+  if (!route || !documentId) return null;
+
+  return `${SITE_URL}/${route}/${encodeURIComponent(documentId)}`;
+}
+
+// ======================================
+// XML ESCAPE
+// ======================================
+
+function escapeXml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+// ======================================
+// IGNORE DIRECTORIES
+// ======================================
+
+const IGNORE_DIRS = new Set([
+  ".git",
+  ".github",
+  "node_modules",
+  "scripts",
+  "functions",
+  "dist",
+  "build",
+  ".firebase"
+]);
+
+const IGNORE_FILES = new Set([
+  "404.html",
+  "500.html",
+  "sitemap.xml",
+  "robots.txt"
+]);
+
+// ======================================
+// SCAN STATIC HTML FILES
+// ======================================
+
+function scanHtmlFiles() {
+  const urls = new Set();
+
+  function walk(directory) {
+    let entries;
+
+    try {
+      entries = fs.readdirSync(directory, {
+        withFileTypes: true
+      });
+    } catch (error) {
+      console.log("Cannot scan:", directory);
+      return;
     }
-  }
 
-  return document.updateTime?.toDate?.() || new Date();
-}
+    for (const entry of entries) {
+      const fullPath = path.join(directory, entry.name);
 
-function getDocumentUrl(name, document) {
-  const data = document.data();
-
-  const explicitUrl =
-    data.sitemapUrl ||
-    data.canonicalUrl ||
-    data.publicUrl ||
-    data.url ||
-    data.permalink;
-
-  if (typeof explicitUrl === "string" && explicitUrl.trim()) {
-    return explicitUrl.trim();
-  }
-
-  const template = ROUTES[name];
-
-  if (!template) return null;
-
-  const slug =
-    data.slug ||
-    data.seoSlug ||
-    data.username ||
-    data.id ||
-    document.id;
-
-  return template.replace(
-    "{slug}",
-    encodeURIComponent(String(slug))
-  );
-}
-
-// ==========================================
-// SOURCE 1: GITHUB HTML FILES
-// ==========================================
-
-function scanGitHubFiles(directory) {
-  for (const item of fs.readdirSync(directory, {
-    withFileTypes: true
-  })) {
-    if (item.name.startsWith(".")) continue;
-
-    const fullPath = path.join(directory, item.name);
-
-    if (item.isDirectory()) {
-      if (!IGNORE_DIRS.has(item.name)) {
-        scanGitHubFiles(fullPath);
+      if (entry.isDirectory()) {
+        if (IGNORE_DIRS.has(entry.name)) continue;
+        walk(fullPath);
+        continue;
       }
 
-      continue;
+      if (!entry.isFile()) continue;
+      if (!entry.name.toLowerCase().endsWith(".html")) continue;
+      if (IGNORE_FILES.has(entry.name)) continue;
+
+      const relativePath = path.relative(ROOT_DIR, fullPath)
+        .split(path.sep)
+        .map(encodeURIComponent)
+        .join("/");
+
+      const url = relativePath
+        ? `${SITE_URL}/${relativePath}`
+        : SITE_URL;
+
+      urls.add(url);
     }
-
-    if (!item.isFile()) continue;
-
-    if (!item.name.toLowerCase().endsWith(".html")) continue;
-
-    if (IGNORE_FILES.has(item.name.toLowerCase())) continue;
-
-    const html = fs.readFileSync(fullPath, "utf8");
-
-    const noindex =
-      /<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(html);
-
-    if (noindex) continue;
-
-    const relative = path.relative(ROOT, fullPath)
-      .split(path.sep)
-      .map(encodeURIComponent)
-      .join("/");
-
-    const loc = relative === "index.html"
-      ? `${DOMAIN}/`
-      : `${DOMAIN}/${relative}`;
-
-    addUrl(loc, fs.statSync(fullPath).mtime);
   }
+
+  walk(ROOT_DIR);
+
+  console.log(`GitHub HTML URLs: ${urls.size}`);
+
+  return urls;
 }
 
-// ==========================================
-// SOURCE 2: FIREBASE COLLECTIONS
-// ==========================================
+// ======================================
+// FIRESTORE SCAN
+// ======================================
 
-async function scanFirebaseCollections() {
+async function scanFirestore() {
+  const urls = new Set();
+
   if (!firebaseConfig.apiKey) {
-    throw new Error("FIREBASE_API_KEY haijawekwa.");
+    console.log("FIREBASE_API_KEY haijawekwa.");
+    return urls;
   }
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
 
-  let totalDocuments = 0;
-  let totalPublic = 0;
-  let totalAdded = 0;
+  for (const [collectionName, route] of Object.entries(COLLECTIONS)) {
+    console.log(`\nCOLLECTION: ${collectionName}`);
 
-  for (const name of COLLECTIONS) {
     try {
-      console.log(`\nCOLLECTION: ${name}`);
-
-      const snapshot = await getDocs(
-        collection(db, name)
+      // Rules zinazotumia isPublic zinahitaji query
+      // inayolingana na field hiyo.
+      const publicQuery = query(
+        collection(db, collectionName),
+        where("isPublic", "==", true)
       );
 
-      console.log(`Documents found: ${snapshot.size}`);
+      const snapshot = await getDocs(publicQuery);
 
-      totalDocuments += snapshot.size;
+      console.log("Public documents:", snapshot.size);
 
-      if (snapshot.empty) continue;
+      for (const documentSnapshot of snapshot.docs) {
+        const data = documentSnapshot.data();
 
-      // Usionyeshe field values, kwa sababu zinaweza kuwa private.
-      const sample = snapshot.docs[0].data();
+        if (!isPublicDocument(data)) continue;
 
-      console.log(
-        "Available field names:",
-        Object.keys(sample)
-      );
+        const url = getDocumentUrl(
+          collectionName,
+          documentSnapshot.id
+        );
 
-      if (SENSITIVE_COLLECTIONS.has(name)) {
-        console.log("SKIPPED: Sensitive collection.");
-        continue;
-      }
-
-      const publicDocs = snapshot.docs.filter(doc =>
-        isPublicDocument(doc.data())
-      );
-
-      console.log(
-        `Public documents: ${publicDocs.length}`
-      );
-
-      totalPublic += publicDocs.length;
-
-      let added = 0;
-
-      for (const document of publicDocs) {
-        const data = document.data();
-        const url = getDocumentUrl(name, document);
-
-        if (!url) continue;
-
-        const lastmod = getLastModified(data, document);
-
-        if (addUrl(url, lastmod)) {
-          added++;
+        if (url) {
+          urls.add(url);
+          console.log("Added:", url);
         }
       }
 
-      totalAdded += added;
-
-      console.log(`URLs added: ${added}`);
-
     } catch (error) {
       console.error(
-        `${name} ERROR: ${error.code || ""} ${error.message}`
+        `Firestore error in ${collectionName}:`,
+        error.code || error.message
       );
     }
   }
 
-  console.log("\n========== FIRESTORE SUMMARY ==========");
-  console.log(`Documents found: ${totalDocuments}`);
-  console.log(`Public documents: ${totalPublic}`);
-  console.log(`Firestore URLs added: ${totalAdded}`);
+  console.log(`\nFirestore URLs: ${urls.size}`);
+
+  return urls;
 }
 
-// ==========================================
-// MAIN
-// ==========================================
+// ======================================
+// GENERATE XML
+// ======================================
 
-async function main() {
-  console.log("=== LETSSTUDY PRO TWO-SOURCE SITEMAP ===");
+function generateXml(urls) {
+  const today = new Date().toISOString().split("T")[0];
 
-  // SOURCE 1
-  scanGitHubFiles(ROOT);
-
-  const githubCount = urls.size;
-
-  console.log(`GitHub HTML URLs: ${githubCount}`);
-
-  // SOURCE 2
-  await scanFirebaseCollections();
-
-  // GENERATE XML
-  const entries = [...urls.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([loc, lastmod]) => `
+  const entries = [...urls]
+    .filter(Boolean)
+    .sort()
+    .map(url => {
+      return `
   <url>
-    <loc>${xmlEscape(loc)}</loc>
-    <lastmod>${lastmod}</lastmod>
-  </url>`)
+    <loc>${escapeXml(url)}</loc>
+    <lastmod>${today}</lastmod>
+  </url>`;
+    })
     .join("");
 
-  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${entries}
 </urlset>`;
+}
 
-  fs.writeFileSync(OUTPUT, sitemap, "utf8");
+// ======================================
+// MAIN
+// ======================================
 
-  console.log("\n======================================");
-  console.log(`GitHub URLs: ${githubCount}`);
-  console.log(`TOTAL SITEMAP URLs: ${urls.size}`);
-  console.log("sitemap.xml GENERATED SUCCESSFULLY");
+async function main() {
+  console.log("================================");
+  console.log("LETSSTUDY PRO SITEMAP GENERATOR");
+  console.log("================================");
+
+  const allUrls = new Set();
+
+  // Static HTML files
+  const htmlUrls = scanHtmlFiles();
+
+  for (const url of htmlUrls) {
+    allUrls.add(url);
+  }
+
+  // Firestore documents
+  const firestoreUrls = await scanFirestore();
+
+  for (const url of firestoreUrls) {
+    allUrls.add(url);
+  }
+
+  // Generate sitemap
+  const xml = generateXml(allUrls);
+
+  fs.writeFileSync(OUTPUT_FILE, xml, "utf8");
+
+  console.log("\n================================");
+  console.log("SITEMAP GENERATION COMPLETE");
+  console.log("================================");
+  console.log("HTML URLs:", htmlUrls.size);
+  console.log("Firestore URLs:", firestoreUrls.size);
+  console.log("TOTAL UNIQUE URLs:", allUrls.size);
+  console.log("Output:", OUTPUT_FILE);
 }
 
 main().catch(error => {
