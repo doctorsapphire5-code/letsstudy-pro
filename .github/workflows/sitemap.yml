@@ -23,50 +23,35 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # ==================================
-      # CHECKOUT REPOSITORY
-      # ==================================
 
+      # 1. CHECKOUT REPOSITORY
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: true
 
-      # ==================================
-      # SETUP NODE
-      # ==================================
-
+      # 2. SETUP NODE.JS
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
-      # ==================================
-      # INSTALL FIREBASE SDK
-      # ==================================
+      # 3. INSTALL FIREBASE SDK
+      - name: Install Firebase SDK
+        run: npm install --no-save firebase
 
-      - name: Install Dependencies
-        run: npm install firebase
-
-      # ==================================
-      # GENERATE SITEMAP
-      # ==================================
-
+      # 4. GENERATE SITEMAP
       - name: Generate Sitemap
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: node scripts/generate-sitemap.js
 
-      # ==================================
-      # VERIFY GENERATED SITEMAP
-      # ==================================
-
+      # 5. VERIFY SITEMAP
       - name: Verify Sitemap
         run: |
           if [ ! -s sitemap.xml ]; then
-            echo "ERROR: sitemap.xml haijatengenezwa!"
+            echo "ERROR: sitemap.xml haipo au ni tupu."
             exit 1
           fi
 
@@ -81,10 +66,7 @@ jobs:
             exit 1
           fi
 
-      # ==================================
-      # COMMIT AND PUSH SITEMAP
-      # ==================================
-
+      # 6. COMMIT AND PUSH
       - name: Commit and Push Sitemap
         run: |
           git config user.name "github-actions[bot]"
@@ -93,7 +75,7 @@ jobs:
           git add sitemap.xml
 
           if git diff --cached --quiet; then
-            echo "Hakuna mabadiliko mapya kwenye sitemap."
+            echo "Hakuna mabadiliko mapya."
           else
             git commit -m "Update daily sitemap"
 
@@ -104,17 +86,11 @@ jobs:
             git push origin HEAD:main
           fi
 
-      # ==================================
-      # INSTALL FIREBASE CLI
-      # ==================================
-
+      # 7. INSTALL FIREBASE CLI
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
 
-      # ==================================
-      # DEPLOY FIREBASE HOSTING
-      # ==================================
-
+      # 8. DEPLOY FIREBASE HOSTING
       - name: Deploy Firebase Hosting
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
@@ -129,10 +105,7 @@ jobs:
             --project let-s-study-pro-course \
             --token "$FIREBASE_TOKEN"
 
-      # ==================================
-      # VERIFY LIVE SITEMAP
-      # ==================================
-
+      # 9. VERIFY LIVE SITEMAP
       - name: Verify Live Sitemap
         run: |
           curl --fail --silent --show-error \
@@ -141,8 +114,7 @@ jobs:
 
           echo "LIVE SITEMAP VERIFIED"
 
-          echo "Live URL count:"
+          echo "Total live URLs:"
           grep -c "<loc>" live-sitemap.xml || true
 
-          echo "Sitemap URL:"
           echo "https://www.letsstudy.pro/sitemap.xml"
