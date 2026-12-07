@@ -1,15 +1,33 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import admin from "firebase-admin";
+
+import { initializeApp } from "firebase/app";
+import {
+  getFirestore,
+  collection,
+  getDocs,
+  query,
+  where
+} from "firebase/firestore";
 
 const DOMAIN = "https://www.letsstudy.pro";
 const ROOT = process.cwd();
 const OUTPUT = path.join(ROOT, "sitemap.xml");
 
-// Collections zinazoweza kuwa na maudhui ya umma.
-// Collections za siri kama users, admins, payments na wallets hazipo hapa.
-const PUBLIC_COLLECTIONS = [
+// Firebase Web configuration
+const firebaseConfig = {
+  apiKey: process.env.FIREBASE_API_KEY,
+  authDomain: "let-s-study-pro-course.firebaseapp.com",
+  projectId: "let-s-study-pro-course",
+  storageBucket: "let-s-study-pro-course.firebasestorage.app",
+  messagingSenderId: "474928293390",
+  appId: "1:474928293390:web:2bcc2aebf2351c12a9fe5f"
+};
+
+// Collections za maudhui ya umma.
+// Ondoa collection yoyote ambayo ina taarifa binafsi.
+const COLLECTIONS = [
   "courses",
   "premiumCourses",
   "lessons",
@@ -52,9 +70,7 @@ const PUBLIC_COLLECTIONS = [
   "premiumCourseAnnouncements"
 ];
 
-// Route templates za mfano.
-// Hakikisha zinafanana na routes halisi za website yako.
-// Unaweza kuondoa route yoyote ambayo website yako haitumii.
+// Badilisha hizi zilingane na routes halisi za website.
 const ROUTES = {
   courses: "/course/{slug}",
   premiumCourses: "/premium-course/{slug}",
@@ -69,8 +85,6 @@ const ROUTES = {
   videos: "/video/{slug}",
   playlists: "/playlist/{slug}",
   businesses: "/business/{slug}",
-  testimonials: "/testimonials",
-  announcements: "/announcements",
   resources: "/resource/{slug}",
   marketplace: "/marketplace/{slug}",
   freelancers: "/freelancer/{slug}",
@@ -79,22 +93,12 @@ const ROUTES = {
   groups: "/group/{slug}",
   teachers: "/teacher/{slug}",
   creators: "/creator/{slug}",
-  sponsors: "/sponsors",
-  partnerships: "/partnerships",
-  schoolsOrganizations: "/schools",
-  features: "/features",
-  groupCategories: "/groups",
-  videoCategories: "/videos",
-  communityTopics: "/community",
-  courseFAQs: "/faqs",
-  premiumCourseFAQs: "/premium-course/faqs",
   premiumCourseModules: "/premium-course/module/{slug}",
   premiumCourseResources: "/premium-course/resource/{slug}",
   premiumCourseAssignments: "/premium-course/assignment/{slug}",
   premiumCourseQuizzes: "/premium-course/quiz/{slug}",
   premiumCourseCertificates: "/premium-course/certificate/{slug}",
-  premiumCourseQuestions: "/premium-course/question/{slug}",
-  premiumCourseAnnouncements: "/premium-course/announcements"
+  premiumCourseQuestions: "/premium-course/question/{slug}"
 };
 
 const IGNORE_DIRS = new Set([
@@ -134,81 +138,25 @@ function addUrl(rawUrl, lastmod) {
     if (url.hostname !== "www.letsstudy.pro") return;
     if (url.search || url.hash) return;
 
-    const loc = url.href;
     const date = lastmod
-      ? new Date(lastmod).toISOString().slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
+      ? new Date(lastmod)
+      : new Date();
 
-    urls.set(loc, date);
+    const validDate = Number.isNaN(date.getTime())
+      ? new Date()
+      : date;
+
+    urls.set(
+      url.href,
+      validDate.toISOString().slice(0, 10)
+    );
   } catch {
-    console.warn("URL imeachwa kwa sababu si sahihi:", rawUrl);
+    console.warn("URL invalid:", rawUrl);
   }
 }
 
-function getDate(value) {
-  if (!value) return null;
-
-  if (value.toDate && typeof value.toDate === "function") {
-    return value.toDate();
-  }
-
-  if (value instanceof Date) return value;
-
-  if (typeof value === "string" || typeof value === "number") {
-    const date = new Date(value);
-    if (!Number.isNaN(date.getTime())) return date;
-  }
-
-  return null;
-}
-
-function isPublicDocument(data) {
-  // Angalia fields zinazotumika mara nyingi kuonyesha public content.
-  if (data.isPublic === true) return true;
-  if (data.public === true) return true;
-  if (data.published === true) return true;
-  if (data.visibility === "public") return true;
-  if (data.status === "published") return true;
-
-  // Hatujumuishi document ikiwa haina alama ya wazi ya kuwa public.
-  return false;
-}
-
-function getDocumentUrl(collection, doc) {
-  const data = doc.data();
-
-  // Njia bora: hifadhi URL kamili au relative kwenye document.
-  const explicitUrl =
-    data.sitemapUrl ||
-    data.canonicalUrl ||
-    data.url ||
-    data.publicUrl ||
-    data.permalink;
-
-  if (typeof explicitUrl === "string" && explicitUrl.trim()) {
-    return explicitUrl.trim();
-  }
-
-  // Kama hakuna URL, tumia route template na slug.
-  const template = ROUTES[collection];
-  if (!template) return null;
-
-  const slug =
-    data.slug ||
-    data.seoSlug ||
-    data.username ||
-    data.id ||
-    doc.id;
-
-  if (!slug) return null;
-
-  return template.replace(
-    "{slug}",
-    encodeURIComponent(String(slug))
-  );
-}
-
-function scanHtmlFiles(directory) {
+// SOURCE 1: GitHub HTML files
+function scanGitHubFiles(directory) {
   for (const item of fs.readdirSync(directory, {
     withFileTypes: true
   })) {
@@ -218,7 +166,7 @@ function scanHtmlFiles(directory) {
 
     if (item.isDirectory()) {
       if (!IGNORE_DIRS.has(item.name)) {
-        scanHtmlFiles(fullPath);
+        scanGitHubFiles(fullPath);
       }
       continue;
     }
@@ -229,11 +177,9 @@ function scanHtmlFiles(directory) {
 
     const html = fs.readFileSync(fullPath, "utf8");
 
-    const noindex = html.match(
-      /<meta\b(?=[^>]*name=["']robots["'])(?=[^>]*content=["'][^"']*noindex)/i
-    );
-
-    if (noindex) continue;
+    if (
+      /<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(html)
+    ) continue;
 
     const relative = path.relative(ROOT, fullPath)
       .split(path.sep)
@@ -244,84 +190,103 @@ function scanHtmlFiles(directory) {
       ? `${DOMAIN}/`
       : `${DOMAIN}/${relative}`;
 
-    const lastmod = fs.statSync(fullPath).mtime;
-    addUrl(loc, lastmod);
+    addUrl(loc, fs.statSync(fullPath).mtime);
   }
 }
 
-async function scanFirestore() {
-  const rawCredentials = process.env.FIREBASE_SERVICE_ACCOUNT;
-
-  if (!rawCredentials) {
-    throw new Error(
-      "FIREBASE_SERVICE_ACCOUNT haijawekwa kwenye GitHub Secrets."
-    );
+// SOURCE 2: Firebase Firestore collections
+async function scanFirebaseCollections() {
+  if (!firebaseConfig.apiKey) {
+    throw new Error("FIREBASE_API_KEY haijawekwa.");
   }
 
-  const serviceAccount = JSON.parse(rawCredentials);
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
 
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-    projectId: "let-s-study-pro-course"
-  });
-
-  const db = admin.firestore();
-
-  for (const collection of PUBLIC_COLLECTIONS) {
+  for (const name of COLLECTIONS) {
     try {
-      console.log(`Inasoma collection: ${collection}`);
+      console.log(`Firestore: ${name}`);
 
-      const snapshot = await db.collection(collection).get();
+      // Inasoma documents zilizo wazi kuwa public.
+      const publicQuery = query(
+        collection(db, name),
+        where("isPublic", "==", true)
+      );
 
-      let included = 0;
+      const snapshot = await getDocs(publicQuery);
 
-      for (const doc of snapshot.docs) {
-        const data = doc.data();
+      let count = 0;
 
-        if (!isPublicDocument(data)) continue;
+      for (const document of snapshot.docs) {
+        const data = document.data();
 
-        const rawUrl = getDocumentUrl(collection, doc);
-        if (!rawUrl) continue;
+        const explicitUrl =
+          data.sitemapUrl ||
+          data.canonicalUrl ||
+          data.publicUrl ||
+          data.url ||
+          data.permalink;
+
+        const slug =
+          data.slug ||
+          data.seoSlug ||
+          document.id;
+
+        const template = ROUTES[name];
+
+        const url = explicitUrl ||
+          (template
+            ? template.replace(
+                "{slug}",
+                encodeURIComponent(String(slug))
+              )
+            : null);
+
+        if (!url) continue;
 
         const lastmod =
-          getDate(data.updatedAt) ||
-          getDate(data.updated_at) ||
-          getDate(data.publishedAt) ||
-          getDate(data.createdAt) ||
-          doc.updateTime?.toDate() ||
-          null;
+          data.updatedAt?.toDate?.() ||
+          data.createdAt?.toDate?.() ||
+          data.publishedAt?.toDate?.() ||
+          document.updateTime?.toDate?.() ||
+          new Date();
 
         const before = urls.size;
-        addUrl(rawUrl, lastmod);
-        if (urls.size > before) included++;
+        addUrl(url, lastmod);
+
+        if (urls.size > before) count++;
       }
 
       console.log(
-        `${collection}: ${snapshot.size} documents, ${included} URLs zimeongezwa.`
+        `${name}: ${snapshot.size} public documents, ${count} URLs added`
       );
     } catch (error) {
       console.error(
-        `Imeshindwa kusoma ${collection}:`,
-        error.message
+        `Collection ${name} haijasomwa: ${error.message}`
       );
     }
   }
 }
 
 async function main() {
-  console.log("=== LETSSTUDY PRO SITEMAP GENERATOR ===");
+  console.log("=== LETSSTUDY PRO TWO-SOURCE SITEMAP ===");
 
-  scanHtmlFiles(ROOT);
-  console.log(`HTML URLs: ${urls.size}`);
+  // Source 1
+  scanGitHubFiles(ROOT);
+  const githubCount = urls.size;
 
-  await scanFirestore();
+  console.log(`GitHub HTML URLs: ${githubCount}`);
+
+  // Source 2
+  await scanFirebaseCollections();
+  const totalCount = urls.size;
 
   const entries = [...urls.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([loc, lastmod]) => `
   <url>
     <loc>${xmlEscape(loc)}</loc>
-    <lastmod>${xmlEscape(lastmod)}</lastmod>
+    <lastmod>${lastmod}</lastmod>
   </url>`)
     .join("");
 
@@ -332,12 +297,13 @@ ${entries}
 
   fs.writeFileSync(OUTPUT, sitemap, "utf8");
 
-  console.log("----------------------------------");
-  console.log(`JUMLA YA URL: ${urls.size}`);
-  console.log("sitemap.xml imetengenezwa.");
+  console.log("--------------------------------");
+  console.log(`GitHub URLs: ${githubCount}`);
+  console.log(`JUMLA YA URL: ${totalCount}`);
+  console.log("Sitemap generated successfully.");
 }
 
 main().catch(error => {
-  console.error("SITEMAP GENERATION FAILED:", error);
+  console.error("SITEMAP FAILED:", error);
   process.exit(1);
 });
