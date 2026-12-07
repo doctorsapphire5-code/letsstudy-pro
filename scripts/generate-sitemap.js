@@ -1,23 +1,32 @@
 
-const fs = require("fs");
-const path = require("path");
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const { initializeApp } = require("firebase/app");
-const {
+import { initializeApp } from "firebase/app";
+import {
   getFirestore,
   collection,
   getDocs,
   query,
   where
-} = require("firebase/firestore");
+} from "firebase/firestore";
 
 // ======================================
-// CONFIGURATION
+// PATHS
 // ======================================
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const ROOT_DIR = path.resolve(__dirname, "..");
+const OUTPUT_FILE = path.join(ROOT_DIR, "sitemap.xml");
 
 const SITE_URL = "https://www.letsstudy.pro";
-const ROOT_DIR = path.join(__dirname, "..");
-const OUTPUT_FILE = path.join(ROOT_DIR, "sitemap.xml");
+
+// ======================================
+// FIREBASE CONFIG
+// ======================================
 
 const firebaseConfig = {
   apiKey: process.env.FIREBASE_API_KEY,
@@ -29,7 +38,7 @@ const firebaseConfig = {
 };
 
 // ======================================
-// PUBLIC COLLECTIONS ONLY
+// PUBLIC COLLECTIONS AND ID ROUTES
 // ======================================
 
 const COLLECTIONS = {
@@ -75,7 +84,7 @@ const COLLECTIONS = {
 };
 
 // ======================================
-// PUBLIC DOCUMENT FILTER
+// PUBLIC DOCUMENT CHECK
 // ======================================
 
 function isPublicDocument(data) {
@@ -90,7 +99,7 @@ function isPublicDocument(data) {
 }
 
 // ======================================
-// URL GENERATOR USING DOCUMENT ID
+// ID URL GENERATOR
 // ======================================
 
 function getDocumentUrl(collectionName, documentId) {
@@ -115,7 +124,7 @@ function escapeXml(value) {
 }
 
 // ======================================
-// IGNORE DIRECTORIES
+// STATIC HTML SCANNER
 // ======================================
 
 const IGNORE_DIRS = new Set([
@@ -135,10 +144,6 @@ const IGNORE_FILES = new Set([
   "sitemap.xml",
   "robots.txt"
 ]);
-
-// ======================================
-// SCAN STATIC HTML FILES
-// ======================================
 
 function scanHtmlFiles() {
   const urls = new Set();
@@ -173,42 +178,36 @@ function scanHtmlFiles() {
         .map(encodeURIComponent)
         .join("/");
 
-      const url = relativePath
-        ? `${SITE_URL}/${relativePath}`
-        : SITE_URL;
-
-      urls.add(url);
+      urls.add(`${SITE_URL}/${relativePath}`);
     }
   }
 
   walk(ROOT_DIR);
 
-  console.log(`GitHub HTML URLs: ${urls.size}`);
+  console.log("GitHub HTML URLs:", urls.size);
 
   return urls;
 }
 
 // ======================================
-// FIRESTORE SCAN
+// FIRESTORE SCANNER
 // ======================================
 
 async function scanFirestore() {
   const urls = new Set();
 
   if (!firebaseConfig.apiKey) {
-    console.log("FIREBASE_API_KEY haijawekwa.");
+    console.error("FIREBASE_API_KEY haijawekwa.");
     return urls;
   }
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
 
-  for (const [collectionName, route] of Object.entries(COLLECTIONS)) {
+  for (const collectionName of Object.keys(COLLECTIONS)) {
     console.log(`\nCOLLECTION: ${collectionName}`);
 
     try {
-      // Rules zinazotumia isPublic zinahitaji query
-      // inayolingana na field hiyo.
       const publicQuery = query(
         collection(db, collectionName),
         where("isPublic", "==", true)
@@ -216,7 +215,7 @@ async function scanFirestore() {
 
       const snapshot = await getDocs(publicQuery);
 
-      console.log("Public documents:", snapshot.size);
+      console.log("Documents found:", snapshot.size);
 
       for (const documentSnapshot of snapshot.docs) {
         const data = documentSnapshot.data();
@@ -233,16 +232,15 @@ async function scanFirestore() {
           console.log("Added:", url);
         }
       }
-
     } catch (error) {
       console.error(
-        `Firestore error in ${collectionName}:`,
+        `Error in ${collectionName}:`,
         error.code || error.message
       );
     }
   }
 
-  console.log(`\nFirestore URLs: ${urls.size}`);
+  console.log("\nFirestore URLs:", urls.size);
 
   return urls;
 }
@@ -257,13 +255,11 @@ function generateXml(urls) {
   const entries = [...urls]
     .filter(Boolean)
     .sort()
-    .map(url => {
-      return `
+    .map(url => `
   <url>
     <loc>${escapeXml(url)}</loc>
     <lastmod>${today}</lastmod>
-  </url>`;
-    })
+  </url>`)
     .join("");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -283,32 +279,29 @@ async function main() {
 
   const allUrls = new Set();
 
-  // Static HTML files
   const htmlUrls = scanHtmlFiles();
 
   for (const url of htmlUrls) {
     allUrls.add(url);
   }
 
-  // Firestore documents
   const firestoreUrls = await scanFirestore();
 
   for (const url of firestoreUrls) {
     allUrls.add(url);
   }
 
-  // Generate sitemap
   const xml = generateXml(allUrls);
 
   fs.writeFileSync(OUTPUT_FILE, xml, "utf8");
 
   console.log("\n================================");
-  console.log("SITEMAP GENERATION COMPLETE");
+  console.log("SITEMAP COMPLETE");
   console.log("================================");
   console.log("HTML URLs:", htmlUrls.size);
   console.log("Firestore URLs:", firestoreUrls.size);
-  console.log("TOTAL UNIQUE URLs:", allUrls.size);
-  console.log("Output:", OUTPUT_FILE);
+  console.log("TOTAL URLS:", allUrls.size);
+  console.log("Saved:", OUTPUT_FILE);
 }
 
 main().catch(error => {
