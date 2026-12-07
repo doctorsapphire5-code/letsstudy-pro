@@ -1,6 +1,6 @@
 
-const fs = require("fs");
-const path = require("path");
+import fs from "node:fs";
+import path from "node:path";
 
 const ROOT = process.cwd();
 const DOMAIN = "https://www.letsstudy.pro";
@@ -36,15 +36,17 @@ function scan(dir) {
       continue;
     }
 
-    if (!item.isFile() ||
-        !item.name.toLowerCase().endsWith(".html")) continue;
+    if (
+      !item.isFile() ||
+      !item.name.toLowerCase().endsWith(".html")
+    ) continue;
 
     if (IGNORE_FILES.has(item.name.toLowerCase())) continue;
 
     const html = fs.readFileSync(fullPath, "utf8");
 
     const robots = html.match(
-      /<meta[^>]+name=["']robots["'][^>]+content=["']([^"']+)["']/i
+      /<meta\b(?=[^>]*\bname=["']robots["'])(?=[^>]*\bcontent=["']([^"']+)["'])[^>]*>/i
     );
 
     if (robots && /noindex/i.test(robots[1])) continue;
@@ -66,6 +68,7 @@ function scan(dir) {
 scan(ROOT);
 
 const urls = [...pages.entries()]
+  .sort(([a], [b]) => a.localeCompare(b))
   .map(([loc, lastmod]) => `
   <url>
     <loc>${loc}</loc>
@@ -80,7 +83,8 @@ ${urls}
 
 fs.writeFileSync(
   path.join(ROOT, "sitemap.xml"),
-  sitemap
+  sitemap,
+  "utf8"
 );
 
 console.log(`SUCCESS: ${pages.size} pages added to sitemap.xml`);
