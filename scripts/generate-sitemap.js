@@ -5,21 +5,23 @@ const path = require("path");
 const ROOT = process.cwd();
 const DOMAIN = "https://www.letsstudy.pro";
 
-const ignoredDirs = new Set([
+const IGNORE_DIRS = new Set([
   ".git",
   ".github",
   ".firebase",
   "node_modules",
-  "scripts"
+  "scripts",
+  "functions"
 ]);
 
-const excludedFiles = new Set([
+const IGNORE_FILES = new Set([
   "404.html",
+  "login.html",
   "index-auth.html",
-  "login.html"
+  "admin.html"
 ]);
 
-const urls = new Map();
+const pages = new Map();
 
 function scan(dir) {
   for (const item of fs.readdirSync(dir, {
@@ -27,19 +29,19 @@ function scan(dir) {
   })) {
     if (item.name.startsWith(".")) continue;
 
-    const file = path.join(dir, item.name);
+    const fullPath = path.join(dir, item.name);
 
     if (item.isDirectory()) {
-      if (!ignoredDirs.has(item.name)) scan(file);
+      if (!IGNORE_DIRS.has(item.name)) scan(fullPath);
       continue;
     }
 
     if (!item.isFile() ||
         !item.name.toLowerCase().endsWith(".html")) continue;
 
-    if (excludedFiles.has(item.name.toLowerCase())) continue;
+    if (IGNORE_FILES.has(item.name.toLowerCase())) continue;
 
-    const html = fs.readFileSync(file, "utf8");
+    const html = fs.readFileSync(fullPath, "utf8");
 
     const robots = html.match(
       /<meta[^>]+name=["']robots["'][^>]+content=["']([^"']+)["']/i
@@ -47,34 +49,38 @@ function scan(dir) {
 
     if (robots && /noindex/i.test(robots[1])) continue;
 
-    const relative = path.relative(ROOT, file)
+    const relative = path.relative(ROOT, fullPath)
       .split(path.sep)
       .map(encodeURIComponent)
       .join("/");
 
     const loc = `${DOMAIN}/${relative}`;
 
-    const lastmod = fs.statSync(file)
+    const lastmod = fs.statSync(fullPath)
       .mtime.toISOString().split("T")[0];
 
-    urls.set(loc, lastmod);
+    pages.set(loc, lastmod);
   }
 }
 
 scan(ROOT);
 
-const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...urls.entries()].map(([loc, date]) => `
+const urls = [...pages.entries()]
+  .map(([loc, lastmod]) => `
   <url>
     <loc>${loc}</loc>
-    <lastmod>${date}</lastmod>
-  </url>`).join("")}
+    <lastmod>${lastmod}</lastmod>
+  </url>`)
+  .join("");
+
+const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls}
 </urlset>`;
 
 fs.writeFileSync(
   path.join(ROOT, "sitemap.xml"),
-  xml
+  sitemap
 );
 
-console.log(`Generated ${urls.size} URLs`);
+console.log(`SUCCESS: ${pages.size} pages added to sitemap.xml`);
