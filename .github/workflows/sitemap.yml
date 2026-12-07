@@ -7,7 +7,6 @@ on:
       - main
 
   schedule:
-    # Kila siku saa 09:00 Tanzania (06:00 UTC)
     - cron: "0 6 * * *"
 
   workflow_dispatch:
@@ -16,33 +15,26 @@ permissions:
   contents: read
 
 jobs:
-  sitemap-and-deploy:
+  deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install Firebase Admin SDK
-        run: npm install --no-save firebase-admin
-
       - name: Generate Sitemap
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/generate-sitemap.js
 
-      - name: Verify Sitemap File
+      - name: Verify Sitemap
         run: |
           test -s sitemap.xml
-          echo "Sitemap file exists."
-          grep -o '<loc>[^<]*</loc>' sitemap.xml | head -20
-          echo "Total URLs:"
-          grep -c '<loc>' sitemap.xml
+          echo "Sitemap generated successfully"
+          grep -c "<loc>" sitemap.xml
 
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
@@ -61,6 +53,4 @@ jobs:
           curl --fail --silent --show-error \
             https://www.letsstudy.pro/sitemap.xml \
             -o live-sitemap.xml
-
-          echo "Live sitemap is accessible."
-          head -c 500 live-sitemap.xml
+          echo "Live sitemap is accessible"
