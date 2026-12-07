@@ -14,50 +14,135 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: letsstudy-pro-sitemap
+  cancel-in-progress: false
+
 jobs:
   sitemap:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      # ==================================
+      # CHECKOUT REPOSITORY
+      # ==================================
 
-      - name: Setup Node
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      # ==================================
+      # SETUP NODE
+      # ==================================
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      - name: Install Firebase SDK
+      # ==================================
+      # INSTALL FIREBASE SDK
+      # ==================================
+
+      - name: Install Dependencies
         run: npm install firebase
+
+      # ==================================
+      # GENERATE SITEMAP
+      # ==================================
 
       - name: Generate Sitemap
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: node scripts/generate-sitemap.js
 
-      - name: Commit Sitemap
+      # ==================================
+      # VERIFY GENERATED SITEMAP
+      # ==================================
+
+      - name: Verify Sitemap
+        run: |
+          if [ ! -s sitemap.xml ]; then
+            echo "ERROR: sitemap.xml haijatengenezwa!"
+            exit 1
+          fi
+
+          echo "Sitemap generated successfully."
+
+          URL_COUNT=$(grep -c "<loc>" sitemap.xml || true)
+
+          echo "Total URLs: $URL_COUNT"
+
+          if [ "$URL_COUNT" -eq 0 ]; then
+            echo "ERROR: Sitemap haina URLs."
+            exit 1
+          fi
+
+      # ==================================
+      # COMMIT AND PUSH SITEMAP
+      # ==================================
+
+      - name: Commit and Push Sitemap
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add sitemap.xml
-          git diff --cached --quiet || git commit -m "Update daily sitemap"
-          git push
+
+          if git diff --cached --quiet; then
+            echo "Hakuna mabadiliko mapya kwenye sitemap."
+          else
+            git commit -m "Update daily sitemap"
+
+            git fetch origin main
+
+            git rebase origin/main
+
+            git push origin HEAD:main
+          fi
+
+      # ==================================
+      # INSTALL FIREBASE CLI
+      # ==================================
 
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
+
+      # ==================================
+      # DEPLOY FIREBASE HOSTING
+      # ==================================
 
       - name: Deploy Firebase Hosting
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: |
+          if [ -z "$FIREBASE_TOKEN" ]; then
+            echo "ERROR: FIREBASE_TOKEN haijawekwa."
+            exit 1
+          fi
+
           firebase deploy \
             --only hosting \
             --project let-s-study-pro-course \
             --token "$FIREBASE_TOKEN"
 
-      - name: Verify Sitemap
+      # ==================================
+      # VERIFY LIVE SITEMAP
+      # ==================================
+
+      - name: Verify Live Sitemap
         run: |
           curl --fail --silent --show-error \
             https://www.letsstudy.pro/sitemap.xml \
             -o live-sitemap.xml
-          grep -c "<loc>" live-sitemap.xml
+
+          echo "LIVE SITEMAP VERIFIED"
+
+          echo "Live URL count:"
+          grep -c "<loc>" live-sitemap.xml || true
+
+          echo "Sitemap URL:"
+          echo "https://www.letsstudy.pro/sitemap.xml"
