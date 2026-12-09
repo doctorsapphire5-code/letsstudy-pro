@@ -1,0 +1,962 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Technical SEO Audit - LetsStudy Pro SEO AI</title>
+  <meta name="description" content="Run technical SEO checks for website security, crawlability, indexing, sitemap, robots.txt, canonical URLs and structured data.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://letsstudy.pro/technical-audit.html">
+
+  <style>
+    :root {
+      --primary: #2563eb;
+      --dark: #14213d;
+      --background: #f4f7fb;
+      --border: #e2e8f0;
+      --muted: #64748b;
+      --green: #15803d;
+      --red: #dc2626;
+      --orange: #d97706;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: var(--background);
+      color: #1e293b;
+    }
+
+    header {
+      background: var(--dark);
+      color: white;
+      padding: 17px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    header a {
+      color: white;
+      text-decoration: none;
+      font-weight: bold;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: auto;
+      padding: 25px 18px;
+    }
+
+    h1 { color: var(--dark); margin-bottom: 8px; }
+    h2 { font-size: 19px; margin-top: 0; }
+
+    .muted { color: var(--muted); line-height: 1.6; }
+
+    .card {
+      background: white;
+      padding: 22px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 20px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, .04);
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      font-size: 14px;
+      margin-bottom: 7px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 14px;
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid #bfdbfe;
+      border-color: var(--primary);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 15px;
+    }
+
+    .btn {
+      padding: 11px 16px;
+      border: none;
+      border-radius: 7px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-secondary { background: #e2e8f0; color: #1e293b; }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 17px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .stat {
+      background: white;
+      padding: 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 27px;
+      margin-top: 8px;
+      color: var(--dark);
+    }
+
+    .score-layout {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      gap: 25px;
+      align-items: center;
+    }
+
+    .score-circle {
+      width: 150px;
+      height: 150px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: conic-gradient(var(--primary) 0deg, #e2e8f0 0deg);
+      position: relative;
+    }
+
+    .score-circle::before {
+      content: "";
+      position: absolute;
+      width: 118px;
+      height: 118px;
+      background: white;
+      border-radius: 50%;
+    }
+
+    .score-value {
+      position: relative;
+      font-size: 35px;
+      font-weight: bold;
+      color: var(--dark);
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 650px;
+    }
+
+    th, td {
+      padding: 13px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    th { background: #f8fafc; }
+
+    .status {
+      padding: 5px 9px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: bold;
+      display: inline-block;
+    }
+
+    .pass { background: #dcfce7; color: var(--green); }
+    .fail { background: #fee2e2; color: var(--red); }
+    .warning { background: #fef3c7; color: #92400e; }
+    .neutral { background: #e2e8f0; color: #475569; }
+
+    .recommendation {
+      padding: 13px;
+      border-left: 4px solid var(--orange);
+      background: #fffbeb;
+      border-radius: 5px;
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+
+    .notice {
+      background: #eff6ff;
+      border-left: 4px solid var(--primary);
+      padding: 13px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.6;
+      margin-bottom: 18px;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 25px;
+      color: var(--muted);
+    }
+
+    footer {
+      text-align: center;
+      padding: 25px;
+      color: var(--muted);
+    }
+
+    @media(max-width: 750px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .form-grid { grid-template-columns: 1fr; }
+      .score-layout { grid-template-columns: 1fr; }
+    }
+
+    @media(max-width: 420px) {
+      .container { padding: 15px 10px; }
+      .card { padding: 15px; }
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <a href="seo-ai.html">LetsStudy Pro SEO AI</a>
+  <a href="dashboard-ai.html">← Dashboard</a>
+</header>
+
+<main class="container">
+
+  <div style="margin-bottom:22px">
+    <h1>Technical SEO Audit</h1>
+    <p class="muted">
+      Identify technical issues that may affect crawling, indexing,
+      website accessibility and search engine understanding.
+    </p>
+  </div>
+
+  <div class="notice">
+    <strong>Important:</strong> This is a browser-based preliminary audit.
+    Some checks require cross-origin access and may fail because of CORS.
+    A complete technical crawler and Google Search Console integration
+    will be added through the backend.
+  </div>
+
+  <section class="card">
+    <h2>Start Technical Audit</h2>
+
+    <form id="auditForm">
+      <div class="form-grid">
+        <div>
+          <label for="websiteUrl">Website URL</label>
+          <input
+            type="url"
+            id="websiteUrl"
+            placeholder="https://example.com"
+            required
+          >
+        </div>
+
+        <div>
+          <label for="auditDepth">Audit Scope</label>
+          <select id="auditDepth">
+            <option value="single">Single Page</option>
+            <option value="technical">Technical Endpoints</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="auditButton" type="submit">
+          Run Technical Audit
+        </button>
+        <button class="btn btn-secondary" type="button" id="clearButton">
+          Clear Report
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="stats">
+    <div class="stat">
+      <span>Total Checks</span>
+      <strong id="totalChecks">0</strong>
+    </div>
+    <div class="stat">
+      <span>Passed</span>
+      <strong id="passedChecks">0</strong>
+    </div>
+    <div class="stat">
+      <span>Failed</span>
+      <strong id="failedChecks">0</strong>
+    </div>
+    <div class="stat">
+      <span>Warnings</span>
+      <strong id="warningChecks">0</strong>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Technical SEO Score</h2>
+
+    <div class="score-layout">
+      <div class="score-circle" id="scoreCircle">
+        <span class="score-value" id="scoreValue">--</span>
+      </div>
+
+      <div>
+        <h3 id="scoreGrade">Not Audited</h3>
+        <p class="muted" id="scoreDescription">
+          Run an audit to calculate your preliminary technical SEO score.
+        </p>
+        <p class="muted">
+          This score is an internal estimate, not a Google ranking score.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Technical Checks</h2>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Technical Check</th>
+            <th>Status</th>
+            <th>Finding</th>
+          </tr>
+        </thead>
+
+        <tbody id="checksTable">
+          <tr>
+            <td colspan="3" class="empty">
+              No technical audit has been performed.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Technical SEO Recommendations</h2>
+    <div id="recommendations">
+      <p class="empty">Recommendations will appear after an audit.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Audit Information</h2>
+    <p><strong>Website:</strong> <span id="auditedWebsite">--</span></p>
+    <p><strong>Audit Date:</strong> <span id="auditDate">--</span></p>
+    <p><strong>Audit Scope:</strong> <span id="auditScope">--</span></p>
+
+    <div class="actions">
+      <button class="btn btn-primary" id="exportJSON">Download JSON</button>
+      <button class="btn btn-secondary" id="exportCSV">Download CSV</button>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  LetsStudy Pro SEO AI — Analyze. Optimize. Index. Grow.
+</footer>
+
+<script>
+  const STORAGE_KEY = "letsStudySEOTechnicalAudit";
+
+  let auditReport = null;
+
+  const $ = id => document.getElementById(id);
+
+  function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    })[char]);
+  }
+
+  function addCheck(checks, name, status, finding, recommendation = "") {
+    checks.push({
+      name,
+      status,
+      finding,
+      recommendation
+    });
+  }
+
+  function getStatusClass(status) {
+    if (status === "Passed") return "pass";
+    if (status === "Failed") return "fail";
+    if (status === "Warning") return "warning";
+    return "neutral";
+  }
+
+  function renderReport(report) {
+    const checks = report.checks || [];
+
+    const passed = checks.filter(c => c.status === "Passed").length;
+    const failed = checks.filter(c => c.status === "Failed").length;
+    const warnings = checks.filter(c => c.status === "Warning").length;
+
+    $("totalChecks").textContent = checks.length;
+    $("passedChecks").textContent = passed;
+    $("failedChecks").textContent = failed;
+    $("warningChecks").textContent = warnings;
+
+    $("scoreValue").textContent = report.score;
+
+    $("scoreCircle").style.background =
+      `conic-gradient(var(--primary) ${report.score * 3.6}deg, #e2e8f0 0deg)`;
+
+    $("scoreGrade").textContent =
+      report.score >= 90 ? "Excellent Technical Health" :
+      report.score >= 75 ? "Good Technical Health" :
+      report.score >= 50 ? "Needs Improvement" :
+      "Poor Technical Health";
+
+    $("scoreDescription").textContent =
+      `${passed} checks passed, ${failed} failed and ${warnings} require review.`;
+
+    $("auditedWebsite").textContent = report.website;
+    $("auditDate").textContent =
+      new Date(report.auditedAt).toLocaleString();
+
+    $("auditScope").textContent = report.scope;
+
+    $("checksTable").innerHTML = checks.map(check => `
+      <tr>
+        <td>${escapeHTML(check.name)}</td>
+        <td>
+          <span class="status ${getStatusClass(check.status)}">
+            ${escapeHTML(check.status)}
+          </span>
+        </td>
+        <td>${escapeHTML(check.finding)}</td>
+      </tr>
+    `).join("");
+
+    const recommendations = checks.filter(check =>
+      check.recommendation &&
+      check.status !== "Passed"
+    );
+
+    $("recommendations").innerHTML = recommendations.length
+      ? recommendations.map(check => `
+          <div class="recommendation">
+            <strong>${escapeHTML(check.name)}</strong><br>
+            ${escapeHTML(check.recommendation)}
+          </div>
+        `).join("")
+      : `<p class="muted">No major recommendations from the checks performed.</p>`;
+  }
+
+  async function fetchEndpoint(url) {
+    try {
+      const response = await fetch(url, {
+        method: "GET",
+        mode: "cors",
+        redirect: "follow"
+      });
+
+      return {
+        accessible: true,
+        ok: response.ok,
+        status: response.status,
+        finalURL: response.url,
+        contentType: response.headers.get("content-type") || ""
+      };
+    } catch (error) {
+      return {
+        accessible: false,
+        ok: false,
+        status: null,
+        finalURL: url,
+        contentType: "",
+        error: error.message
+      };
+    }
+  }
+
+  async function runAudit(event) {
+    event.preventDefault();
+
+    let baseURL;
+
+    try {
+      baseURL = new URL($("websiteUrl").value.trim());
+
+      if (!["http:", "https:"].includes(baseURL.protocol)) {
+        throw new Error("Invalid protocol");
+      }
+    } catch {
+      alert("Please enter a valid HTTP or HTTPS website URL.");
+      return;
+    }
+
+    const button = $("auditButton");
+    const originalText = button.textContent;
+
+    button.disabled = true;
+    button.textContent = "Running Audit...";
+
+    const checks = [];
+
+    try {
+      // Basic URL security check.
+      addCheck(
+        checks,
+        "HTTPS Security",
+        baseURL.protocol === "https:" ? "Passed" : "Failed",
+        baseURL.protocol === "https:"
+          ? "Website URL uses HTTPS."
+          : "Website URL uses HTTP.",
+        baseURL.protocol === "https:"
+          ? ""
+          : "Configure a valid SSL certificate and redirect HTTP to HTTPS."
+      );
+
+      // Request the website HTML.
+      let pageHTML = "";
+      let pageAccessible = false;
+
+      try {
+        const response = await fetch(baseURL.href, {
+          method: "GET",
+          mode: "cors",
+          redirect: "follow"
+        });
+
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+
+        pageHTML = await response.text();
+        pageAccessible = true;
+
+        addCheck(
+          checks,
+          "Page HTTP Response",
+          "Passed",
+          `Page returned HTTP ${response.status}.`
+        );
+      } catch (error) {
+        addCheck(
+          checks,
+          "Page HTTP Response",
+          "Warning",
+          "Browser could not read the page response.",
+          "Use a server-side crawler to verify HTTP status, redirects and page availability. Browser CORS restrictions may be responsible."
+        );
+      }
+
+      if (pageAccessible) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(pageHTML, "text/html");
+
+        const title = doc.querySelector("title")?.textContent.trim() || "";
+        const description =
+          doc.querySelector('meta[name="description"]')?.content.trim() || "";
+
+        const canonical =
+          doc.querySelector('link[rel="canonical"]')?.href || "";
+
+        const robots =
+          doc.querySelector('meta[name="robots"]')?.content.toLowerCase() || "";
+
+        const viewport =
+          doc.querySelector('meta[name="viewport"]')?.content || "";
+
+        const language = doc.documentElement.getAttribute("lang") || "";
+
+        const headings = doc.querySelectorAll("h1").length;
+
+        const structuredData =
+          doc.querySelectorAll('script[type="application/ld+json"]').length;
+
+        const images = Array.from(doc.querySelectorAll("img"));
+        const missingAlt = images.filter(img =>
+          !img.hasAttribute("alt") ||
+          img.getAttribute("alt").trim() === ""
+        ).length;
+
+        const links = Array.from(doc.querySelectorAll("a[href]"));
+
+        let invalidLinks = 0;
+
+        links.forEach(link => {
+          try {
+            const url = new URL(link.getAttribute("href"), baseURL.href);
+
+            if (!["http:", "https:", "mailto:", "tel:"].includes(url.protocol)) {
+              invalidLinks++;
+            }
+          } catch {
+            invalidLinks++;
+          }
+        });
+
+        addCheck(
+          checks,
+          "Page Title",
+          title ? "Passed" : "Failed",
+          title ? `Title found (${title.length} characters).` : "No title tag found.",
+          title ? "" : "Add a unique and descriptive title element."
+        );
+
+        addCheck(
+          checks,
+          "Meta Description",
+          description ? "Passed" : "Failed",
+          description
+            ? `Meta description found (${description.length} characters).`
+            : "Meta description is missing.",
+          description ? "" : "Add a useful, unique meta description."
+        );
+
+        addCheck(
+          checks,
+          "Canonical URL",
+          canonical ? "Passed" : "Warning",
+          canonical ? `Canonical found: ${canonical}` : "No canonical link detected.",
+          canonical ? "" : "Add a canonical URL where appropriate to help identify the preferred page URL."
+        );
+
+        const blocked = /\bnoindex\b/.test(robots);
+
+        addCheck(
+          checks,
+          "Meta Robots",
+          blocked ? "Warning" : "Passed",
+          blocked
+            ? `Page contains noindex: ${robots}`
+            : robots
+              ? `Robots directive: ${robots}`
+              : "No robots meta directive detected.",
+          blocked
+            ? "Check whether this page is intentionally excluded from search results."
+            : ""
+        );
+
+        addCheck(
+          checks,
+          "Mobile Viewport",
+          viewport ? "Passed" : "Failed",
+          viewport || "Viewport meta tag is missing.",
+          viewport ? "" : "Add a responsive viewport meta tag."
+        );
+
+        addCheck(
+          checks,
+          "HTML Language",
+          language ? "Passed" : "Warning",
+          language || "HTML lang attribute is missing.",
+          language ? "" : "Add the correct lang attribute to the HTML element."
+        );
+
+        addCheck(
+          checks,
+          "H1 Heading",
+          headings === 1 ? "Passed" : "Warning",
+          `${headings} H1 heading(s) detected.`,
+          headings === 0
+            ? "Add a clear main H1 heading."
+            : headings > 1
+              ? "Review multiple H1 headings and ensure the main page topic is clear."
+              : ""
+        );
+
+        addCheck(
+          checks,
+          "Structured Data",
+          structuredData > 0 ? "Passed" : "Warning",
+          `${structuredData} JSON-LD script(s) detected.`,
+          structuredData
+            ? ""
+            : "Consider adding relevant structured data where it accurately describes the page."
+        );
+
+        addCheck(
+          checks,
+          "Image ALT Attributes",
+          missingAlt === 0 ? "Passed" : "Warning",
+          `${missingAlt} of ${images.length} images have missing or empty ALT text.`,
+          missingAlt
+            ? "Add descriptive ALT text to meaningful images. Use empty ALT for decorative images."
+            : ""
+        );
+
+        addCheck(
+          checks,
+          "Link URL Syntax",
+          invalidLinks === 0 ? "Passed" : "Warning",
+          `${invalidLinks} invalid or unsupported link URL(s) detected among ${links.length} links.`,
+          invalidLinks
+            ? "Review malformed or unsupported link destinations."
+            : ""
+        );
+
+        addCheck(
+          checks,
+          "HTML Document Structure",
+          doc.querySelector("body") ? "Passed" : "Warning",
+          doc.querySelector("body")
+            ? "A body element was detected."
+            : "Body element was not detected.",
+          doc.querySelector("body")
+            ? ""
+            : "Review the page HTML document structure."
+        );
+      }
+
+      // Check common technical endpoints.
+      const origin = baseURL.origin;
+
+      if ($("auditDepth").value === "technical") {
+        const endpoints = [
+          {
+            name: "robots.txt",
+            url: origin + "/robots.txt"
+          },
+          {
+            name: "XML Sitemap",
+            url: origin + "/sitemap.xml"
+          }
+        ];
+
+        for (const endpoint of endpoints) {
+          const result = await fetchEndpoint(endpoint.url);
+
+          let status = "Warning 
+          let finding = "Could not verify endpoint from browser.";
+          let recommendation = "Verify this endpoint using a server-side crawler or browser.";
+
+          if (result.accessible && result.ok) {
+            status = "Passed";
+            finding = `Endpoint returned HTTP ${result.status}.`;
+
+            if (
+              endpoint.name === "XML Sitemap" &&
+              !result.contentType.includes("xml") &&
+              !result.contentType.includes("text")
+            ) {
+              status = "Warning";
+              finding += " Response content type should be checked.";
+              recommendation = "Confirm that this URL serves a valid XML sitemap.";
+            } else {
+              recommendation = "";
+            }
+          } else if (result.accessible) {
+            status = "Failed";
+            finding = `Endpoint returned HTTP ${result.status}.`;
+            recommendation = `Check whether ${endpoint.name} exists and is publicly accessible.`;
+          }
+
+          addCheck(
+            checks,
+            endpoint.name,
+            status,
+            finding,
+            recommendation
+          );
+        }
+      } else {
+        addCheck(
+          checks,
+          "robots.txt",
+          "Warning",
+          "Not checked in Single Page scope.",
+          "Choose Technical Endpoints scope to attempt a browser check of robots.txt."
+        );
+
+        addCheck(
+          checks,
+          "XML Sitemap",
+          "Warning",
+          "Not checked in Single Page scope.",
+          "Choose Technical Endpoints scope to attempt a browser check of sitemap.xml."
+        );
+      }
+
+      const passed = checks.filter(c => c.status === "Passed").length;
+      const failed = checks.filter(c => c.status === "Failed").length;
+      const warnings = checks.filter(c => c.status === "Warning").length;
+
+      const score = checks.length
+        ? Math.round((passed / checks.length) * 100)
+        : 0;
+
+      auditReport = {
+        website: baseURL.href,
+        scope: $("auditDepth").value === "single"
+          ? "Single Page"
+          : "Technical Endpoints",
+        auditedAt: new Date().toISOString(),
+        score,
+        passed,
+        failed,
+        warnings,
+        checks
+      };
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(auditReport));
+      renderReport(auditReport);
+
+    } catch (error) {
+      console.error("Technical audit error:", error);
+      alert("An unexpected error occurred while running the audit.");
+    } finally {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  }
+
+  function downloadFile(content, filename, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+  }
+
+  function exportJSON() {
+    if (!auditReport) {
+      alert("Run a technical audit before exporting.");
+      return;
+    }
+
+    downloadFile(
+      JSON.stringify(auditReport, null, 2),
+      "letsstudy-technical-audit.json",
+      "application/json"
+    );
+  }
+
+  function exportCSV() {
+    if (!auditReport) {
+      alert("Run a technical audit before exporting.");
+      return;
+    }
+
+    const headers = ["Check", "Status", "Finding", "Recommendation"];
+
+    const rows = auditReport.checks.map(check => [
+      check.name,
+      check.status,
+      check.finding,
+      check.recommendation
+    ]);
+
+    const csv = [headers, ...rows].map(row =>
+      row.map(value =>
+        `"${String(value ?? "").replace(/"/g, '""')}"`
+      ).join(",")
+    ).join("\n");
+
+    downloadFile(
+      csv,
+      "letsstudy-technical-audit.csv",
+      "text/csv"
+    );
+  }
+
+  function clearReport() {
+    if (!confirm("Are you sure you want to clear this audit report?")) {
+      return;
+    }
+
+    auditReport = null;
+    localStorage.removeItem(STORAGE_KEY);
+
+    $("totalChecks").textContent = "0";
+    $("passedChecks").textContent = "0";
+    $("failedChecks").textContent = "0";
+    $("warningChecks").textContent = "0";
+
+    $("scoreValue").textContent = "--";
+    $("scoreCircle").style.background =
+      "conic-gradient(var(--primary) 0deg, #e2e8f0 0deg)";
+
+    $("scoreGrade").textContent = "Not Audited";
+    $("scoreDescription").textContent =
+      "Run an audit to calculate your preliminary technical SEO score.";
+
+    $("checksTable").innerHTML = `
+      <tr>
+        <td colspan="3" class="empty">
+          No technical audit has been performed.
+        </td>
+      </tr>
+    `;
+
+    $("recommendations").innerHTML =
+      '<p class="empty">Recommendations will appear after an audit.</p>';
+
+    $("auditedWebsite").textContent = "--";
+    $("auditDate").textContent = "--";
+    $("auditScope").textContent = "--";
+  }
+
+  $("auditForm").addEventListener("submit", runAudit);
+  $("clearButton").addEventListener("click", clearReport);
+  $("exportJSON").addEventListener("click", exportJSON);
+  $("exportCSV").addEventListener("click", exportCSV);
+
+  // Restore the previous audit report.
+  try {
+    const savedReport = JSON.parse(
+      localStorage.getItem(STORAGE_KEY) || "null"
+    );
+
+    if (savedReport && Array.isArray(savedReport.checks)) {
+      auditReport = savedReport;
+      $("websiteUrl").value = savedReport.website || "";
+      renderReport(savedReport);
+    }
+  } catch (error) {
+    console.warn("Could not restore technical audit:", error);
+  }
+</script>
+
+</body>
+</html>
