@@ -1,12 +1,238 @@
 
-- name: Verify Indexing Scripts
-  run: |
-    echo "Checking indexing scripts..."
-    pwd
-    ls -la
-    find scripts -maxdepth 3 -type f
-    test -f scripts/indexing/discover-urls.mjs
-    echo "Discovery script found successfully."
+name: LetsStudy Pro - Indexing Recovery
 
-- name: Discover URLs
-  run: node scripts/indexing/discover-urls.mjs
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: letsstudy-indexing
+  cancel-in-progress: false
+
+jobs:
+  indexing-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Discover URLs
+        run: |
+          mkdir -p data/indexing reports/indexing
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+
+          const response = await fetch(
+            "https://www.letsstudy.pro/sitemap.xml"
+          );
+
+          if (!response.ok) {
+            throw new Error("Sitemap HTTP " + response.status);
+          }
+
+          const xml = await response.text();
+          const urls = [...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)]
+            .map(x => x[1].trim());
+
+          const unique = [...new Set(urls)];
+
+          fs.writeFileSync(
+            "data/indexing/discovered-urls.json",
+            JSON.stringify({
+              scannedAt: new Date().toISOString(),
+              total: unique.length,
+              urls: unique
+            }, null, 2)
+          );
+
+          console.log("Discovered:", unique.length);
+          NODE
+
+      - name: Redirect and 404 Scanner
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+
+          const data = JSON.parse(
+            fs.readFileSync("data/indexing/discovered-urls.json")
+          );
+
+          const results = [];
+
+          for (const url of data.urls) {
+            try {
+              const r = await fetch(url, {
+                method: "GET",
+                redirect: "manual",
+                signal: AbortSignal.timeout(15000)
+              });
+
+              results.push({
+                url,
+                status: r.status,
+                location: r.headers.get("location")
+              });
+            } catch (e) {
+              results.push({url, error: e.message});
+            }
+          }
+
+          fs.writeFileSync(
+            "reports/indexing/redirect-report.json",
+            JSON.stringify(results, null, 2)
+          );
+          NODE
+
+      - name: Canonical and Indexability Audit
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+
+          const data = JSON.parse(
+            fs.readFileSync("data/indexing/discovered-urls.json")
+          );
+
+          const results = [];
+
+          for (const url of data.urls) {
+            try {
+              const r = await fetch(url, {
+                signal: AbortSignal.timeout(15000)
+              });
+
+              const html = await r.text();
+
+              results.push({
+                url,
+                status: r.status,
+                canonical: html.match(
+                  /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)/i
+                )?.[1] || null,
+                noindex: /<meta[^>]+name=["']robots["'][^>]+content=["'][^"']*noindex/i.test(html)
+              });
+            } catch (e) {
+              results.push({url, error: e.message});
+            }
+          }
+
+          fs.writeFileSync(
+            "reports/indexing/indexability-report.json",
+            JSON.stringify(results, null, 2)
+          );
+          NODE
+
+      - name: Content Quality Analysis
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+
+          const data = JSON.parse(
+            fs.readFileSync("data/indexing/discovered-urls.json")
+          );
+
+          const results = [];
+
+          for (const url of data.urls) {
+            try {
+              const r = await fetch(url);
+              const html = await r.text();
+
+              const content = html
+                .replace(/<script[\s\S]*?<\/script>/gi, "")
+                .replace(/<style[\s\S]*?<\/style>/gi, "")
+                .replace(/<[^>]*>/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+
+              results.push({
+                url,
+                status: r.status,
+                wordCount: content.split(" ").filter(Boolean).length
+              });
+            } catch (e) {
+              results.push({url, error: e.message});
+            }
+          }
+
+          fs.writeFileSync(
+            "reports/indexing/content-report.json",
+            JSON.stringify(results, null, 2)
+          );
+          NODE
+
+      - name: Regenerate Sitemap
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+
+          const results = JSON.parse(
+            fs.readFileSync("reports/indexing/indexability-report.json")
+          );
+
+          const urls = results.filter(x =>
+            x.status === 200 &&
+            !x.noindex &&
+            !x.error &&
+            (!x.canonical ||
+              new URL(x.canonical, x.url).href === x.url)
+          ).map(x => x.url);
+
+          const xml = `<?xml version="1.0" encoding="UTF-8"?>
+          <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+          ${[...new Set(urls)].map(url =>
+            `<url><loc>${url.replace(/&/g, "&amp;")}</loc></url>`
+          ).join("\n")}
+          </urlset>`;
+
+          fs.mkdirSync("public", {recursive:true});
+          fs.writeFileSync("public/sitemap.xml", xml);
+
+          console.log("Verified URLs:", urls.length);
+          NODE
+
+      - name: Indexing Monitoring
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+
+          const results = JSON.parse(
+            fs.readFileSync("reports/indexing/indexability-report.json")
+          );
+
+          fs.writeFileSync(
+            "reports/indexing/indexing-monitor.json",
+            JSON.stringify({
+              checkedAt: new Date().toISOString(),
+              total: results.length,
+              successful: results.filter(x => x.status === 200).length,
+              errors: results.filter(x => x.error || x.status !== 200).length
+            }, null, 2)
+          );
+          NODE
+
+      - name: Deploy Firebase Hosting
+        run: |
+          npm install -g firebase-tools
+          firebase deploy --only hosting --project let-s-study-pro-course --non-interactive
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+
+      - name: Upload SEO Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: letsstudy-indexing-reports
+          path: reports/indexing/
+          if-no-files-found: ignore
+          retention-days: 30
