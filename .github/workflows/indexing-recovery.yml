@@ -1,49 +1,12 @@
 
-name: LetsStudy Pro Indexing Recovery
+- name: Verify Indexing Scripts
+  run: |
+    echo "Checking indexing scripts..."
+    pwd
+    ls -la
+    find scripts -maxdepth 3 -type f
+    test -f scripts/indexing/discover-urls.mjs
+    echo "Discovery script found successfully."
 
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: "0 2 * * *"
-
-permissions:
-  contents: write
-
-jobs:
-  indexing-recovery:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install Dependencies
-        run: npm install
-
-      - name: Run Complete SEO Recovery
-        run: node scripts/indexing/run-all.mjs
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
-          GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
-
-      - name: Deploy Firebase Hosting
-        run: |
-          npm install -g firebase-tools
-          firebase deploy --only hosting --project let-s-study-pro-course --non-interactive
-        env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-
-      - name: Upload Reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: letsstudy-seo-reports
-          path: reports/indexing/
-          if-no-files-found: ignore
-          retention-days: 30
+- name: Discover URLs
+  run: node scripts/indexing/discover-urls.mjs
