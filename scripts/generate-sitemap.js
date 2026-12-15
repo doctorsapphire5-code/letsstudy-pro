@@ -3,15 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { initializeApp } from "firebase/app";
-import {
-  getFirestore,
-  collection,
-  getDocs,
-  query,
-  where
-} from "firebase/firestore";
-
 // ======================================
 // PATHS
 // ======================================
@@ -22,7 +13,7 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, "..");
 const OUTPUT_FILE = path.join(ROOT_DIR, "sitemap.xml");
 
-const SITE_URL = "https://www.letsstudy.pro";
+const SITE_URL = "https://letsstudy.pro";
 
 // ======================================
 // FIREBASE CONFIG
@@ -123,68 +114,99 @@ function escapeXml(value) {
     .replace(/'/g, "&apos;");
 }
 
-// ======================================
-// STATIC HTML SCANNER
-// ======================================
-
-const IGNORE_DIRS = new Set([
-  ".git",
-  ".github",
-  "node_modules",
-  "scripts",
-  "functions",
-  "dist",
-  "build",
-  ".firebase"
-]);
-
-const IGNORE_FILES = new Set([
-  "404.html",
-  "500.html",
-  "sitemap.xml",
-  "robots.txt"
-]);
+// Only add verified public landing pages; private/admin HTML files must not
+// enter the sitemap just because they exist in the repository.
+const PUBLIC_PAGES = [
+  "index.html",
+  "about.html",
+  "courses.html",
+  "resources.html",
+  "scholarships.html",
+  "careers.html",
+  "services.html",
+  "skills.html",
+  "videos.html",
+  "teachers.html",
+  "school-organization.html",
+  "blog.html",
+  "trending.html",
+  "event.html",
+  "sponsors.html",
+  "ads.html",
+  "community.html",
+  "groups.html",
+  "channels.html",
+  "support.html",
+  "how-it-works.html",
+  "features.html",
+  "solutions.html",
+  "testimonials.html",
+  "statistics.html",
+  "contact.html",
+  "security.html",
+  "legal.html",
+  "cookies.html",
+  "copyright.html",
+  "acceptable-use.html",
+  "ai-tools.html",
+  "ai-how-it-works.html",
+  "ai-emerging-technology.html",
+  "investment.html",
+  "e-commerce.html"
+];
 
 function scanHtmlFiles() {
   const urls = new Set();
 
-  function walk(directory) {
-    let entries;
-
-    try {
-      entries = fs.readdirSync(directory, {
-        withFileTypes: true
-      });
-    } catch (error) {
-      console.log("Cannot scan:", directory);
-      return;
+  for (const page of PUBLIC_PAGES) {
+    const fullPath = path.join(ROOT_DIR, page);
+    if (!fs.existsSync(fullPath)) {
+      console.warn("Skipping missing public sitemap page:", page);
+      continue;
     }
 
-    for (const entry of entries) {
-      const fullPath = path.join(directory, entry.name);
+    const html = fs.readFileSync(fullPath, "utf8");
+    const robotsTag = html.match(
+      /<meta\b(?=[^>]*\bname=["']robots["'])[^>]*>/i
+    )?.[0];
+    const robots = robotsTag?.match(
+      /\bcontent=["']([^"']*)/i
+    )?.[1];
 
-      if (entry.isDirectory()) {
-        if (IGNORE_DIRS.has(entry.name)) continue;
-        walk(fullPath);
+    if (robots && /\bnoindex\b/i.test(robots)) continue;
+
+    const relativePath = page === "index.html" ? "" : page;
+    const url = new URL(relativePath, `${SITE_URL}/`);
+    const canonicalTag = html.match(
+      /<link\b(?=[^>]*\brel=["']canonical["'])[^>]*>/i
+    )?.[0];
+    const canonical = canonicalTag?.match(
+      /\bhref=["']([^"']*)/i
+    )?.[1];
+
+    if (canonical) {
+      let canonicalUrl;
+
+      try {
+        canonicalUrl = new URL(canonical, `${SITE_URL}/`);
+      } catch {
+        console.warn("Skipping page with invalid canonical URL:", page);
         continue;
       }
 
-      if (!entry.isFile()) continue;
-      if (!entry.name.toLowerCase().endsWith(".html")) continue;
-      if (IGNORE_FILES.has(entry.name)) continue;
-
-      const relativePath = path.relative(ROOT_DIR, fullPath)
-        .split(path.sep)
-        .map(encodeURIComponent)
-        .join("/");
-
-      urls.add(`${SITE_URL}/${relativePath}`);
+      if (
+        canonicalUrl.origin !== SITE_URL ||
+        canonicalUrl.pathname !== url.pathname
+      ) {
+        console.warn("Skipping non-canonical sitemap page:", page);
+        continue;
+      }
     }
+
+    urls.add(url.href);
   }
 
-  walk(ROOT_DIR);
-
-  console.log("GitHub HTML URLs:", urls.size);
+  console.log("Public HTML URLs:", urls.size);
 
   return urls;
 }
@@ -197,9 +219,18 @@ async function scanFirestore() {
   const urls = new Set();
 
   if (!firebaseConfig.apiKey) {
-    console.error("FIREBASE_API_KEY haijawekwa.");
+    console.log("FIREBASE_API_KEY is not configured; skipping Firestore URLs.");
     return urls;
   }
+
+  const { initializeApp } = await import("firebase/app");
+  const {
+    getFirestore,
+    collection,
+    getDocs,
+    query,
+    where
+  } = await import("firebase/firestore");
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
