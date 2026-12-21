@@ -139,14 +139,16 @@ export const SEARCH_ACTION_URL = null;
 export const ROUTE_SEO = {
 
   "/": {
-    title: "LetsStudy Pro - Global Digital Learning & Growth Ecosystem",
+    title: "LetsStudy Pro | Learn, Build, Work & Grow",
     description:
-      "Discover LetsStudy Pro, a global digital ecosystem connecting learning, technology, careers, scholarships, educational resources, business, and digital opportunities.",
+      "Learn new skills, discover scholarships and jobs, and build digital opportunities with LetsStudy Pro, your global learning and growth ecosystem.",
     keywords: [
-      "global learning platform",
-      "digital growth ecosystem",
-      "online learning",
-      "global digital opportunities"
+      "learning and career platform",
+      "global education opportunities",
+      "online courses",
+      "scholarships",
+      "jobs and careers",
+      "digital skills"
     ],
     breadcrumb: "Home"
   },

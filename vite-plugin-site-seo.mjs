@@ -6,6 +6,8 @@ import {
   CONTACT_EMAIL,
   CONTACT_PHONE,
   DEFAULT_OG_IMAGE,
+  OG_IMAGE_HEIGHT,
+  OG_IMAGE_WIDTH,
   HOME_DESCRIPTION,
   HOME_KEYWORDS,
   HOME_TITLE,
@@ -285,6 +287,33 @@ export function siteSeoPlugin() {
           attrs: {
             property: "og:image",
             content: DEFAULT_OG_IMAGE,
+          },
+        },
+
+        {
+          tag: "meta",
+          injectTo: "head",
+          attrs: {
+            property: "og:image:width",
+            content: String(OG_IMAGE_WIDTH),
+          },
+        },
+
+        {
+          tag: "meta",
+          injectTo: "head",
+          attrs: {
+            property: "og:image:height",
+            content: String(OG_IMAGE_HEIGHT),
+          },
+        },
+
+        {
+          tag: "meta",
+          injectTo: "head",
+          attrs: {
+            property: "og:image:alt",
+            content: `${SITE_NAME}: Learn. Build. Work. Grow.`,
           },
         },
 
