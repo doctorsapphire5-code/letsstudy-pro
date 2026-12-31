@@ -74,15 +74,16 @@ footer{text-align:center;color:var(--mu);font-size:13px;padding:28px 16px}
 <label>Theme <select data-k="theme"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <label>Results per page <select data-k="size"><option>10</option><option>20</option><option>30</option></select></label>
 <label><input type="checkbox" data-k="scroll"> Infinite scroll</label>
-<label><input type="checkbox" data-k="ai"> AI answers (sends your query and top results to the AI)</label>
+<label><input type="checkbox" data-k="ai"> AI answers (sends your query and top results to LetsStudy Pro AI services)</label>
 <label><input type="checkbox" data-k="hist"> Save search history on this device</label>
 <button id="clear">Clear history</button> <button id="close">Done</button></dialog>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
 import { getFirestore, collection, getDocs, limit, query as fq } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 const db = getFirestore(initializeApp({apiKey:"AIzaSyBcOYDfAVKXbkljsyRgI_0rjodBn678tCc",authDomain:"let-s-study-pro-course.firebaseapp.com",projectId:"let-s-study-pro-course",appId:"1:474928293390:web:2bcc2aebf2351c12a9fe5f"}));
+const AI = "https://ai.search.letsstudy.pro";
 const SRC = "courses:Courses:course-details,resources:Resources:resources-details,scholarships:Scholarships:scholarships-details,careers:Careers:career-details,videos:Videos:video-details,services:Services:services-details,businesses:Businesses:business-details,community:Community:community-details,marketplace:Marketplace:marketplace-details,marketing:Marketing:marketing-details,profiles:Profiles:profile-details,freelancers:Freelancers:freelancer-details,blogPosts:Blog:blog-details,groups:Groups:communities,indexedWebsites:Websites:website-details,ads:Ads:ads-details,sponsors:Sponsors:sponsor-details,images:Images:images".split(",").map(s=>s.split(":"));
-const TABS = [["web","Web"],["ai","AI"],["img","Images"],["vid","Videos"],["news","News"],["map","Maps"],["wx","Weather"],["shop","Shopping"],["sch","Scholar"]];
+const TABS = [["web","Web"],["ai","AI"],["img","Images"],["vid","Videos"],["news","News"],["map","Maps"],["wx","Weather"],["shop","Shopping"],["sch","Scholar"],["seo","SEO"],["speed","PageSpeed"],["rank","Rank"],["sec","Security"]];
 const GROUP = {news:["blogPosts","community"],shop:["marketplace","services","businesses"],sch:["resources","courses","scholarships"]};
 const SYN = {kazi:"job",ajira:"job",job:"career",masomo:"course",kozi:"course",udhamini:"scholarship",ufadhili:"scholarship",biashara:"business",notisi:"notes"};
 const $ = id => document.getElementById(id), E = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -126,11 +127,32 @@ function media(video) {
   return out.length ? `<div class="lmg">${out.join("")}</div>` : `<p>${items.length ? "No " + (video ? "videos" : "images") + " in these results." : "Search for something to see " + (video ? "videos" : "images") + "."}</p>`;
 }
 
+const norm = s => String(s??"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const stem = w => w.length>4 ? w.replace(/ies$/,"y").replace(/([^s])s$/,"$1") : w;
+const words = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean).map(stem);
+const STOP = new Set("in of the a an for to and za ya wa na kwa la cha katika".split(" "));
+// true when two words differ by one typo (missing, extra, wrong or swapped letter)
+const near = (a,b) => { if (Math.abs(a.length-b.length)>1) return false; let i=0; while(i<a.length && a[i]===b[i]) i++;
+  const t=(s,n)=>s.slice(n);
+  return t(a,i+1)===t(b,i+1) || t(a,i)===t(b,i+1) || t(a,i+1)===t(b,i) || (a[i]===b[i+1] && a[i+1]===b[i] && t(a,i+2)===t(b,i+2)); };
+const match = (v,list) => list.includes(v) ? 1 : v.length>2 && list.some(w=>w.startsWith(v)) ? .7 : v.length>3 && list.some(w=>near(v,w)) ? .5 : 0;
+const synonyms = w => [...new Set(Object.entries(SYN).flatMap(([a,b]) => stem(a)===w ? [stem(b)] : stem(b)===w ? [stem(a)] : []))];
 function find(q) {
-  const tk=q.toLowerCase().split(/\s+/).filter(t=>t && !/^(in|of|the|za|ya|wa|na|kwa)$/.test(t));
-  const hits = all.map(x => { const t=x.title.toLowerCase(), rest=(x.tags+" "+x.desc).toLowerCase(); let s=0;
-    for (const w of tk) for (const v of [w,SYN[w]].filter(Boolean)) s += (t.includes(v)?10:0)+(rest.includes(v)?3:0);
-    return {...x,s}; }).sort((a,b)=>b.s-a.s);
+  const raw=words(q), kept=raw.filter(w=>!STOP.has(w)), terms=kept.length?kept:raw, phrase=raw.join(" ");
+  const rows = all.map(x => {
+    x.w ||= [words(x.title), words(x.tags+" "+x.label), words(x.desc)];
+    const m = terms.map(t => Math.max(...[[t,1],...synonyms(t).map(v=>[v,.6])].map(([v,k]) =>
+      k*(10*match(v,x.w[0]) + 5*match(v,x.w[1]) + 2*match(v,x.w[2])))));
+    return {x,m};
+  });
+  const rare = terms.map((_,i) => Math.log(1 + rows.length/(1+rows.filter(r=>r.m[i]).length)));
+  const hits = rows.map(({x,m}) => {
+    const found=m.filter(Boolean).length, title=x.w[0].join(" ");
+    let s = m.reduce((n,v,i)=>n+v*rare[i],0) * (found/(terms.length||1))**2;
+    if (s && found*2 < terms.length) s=0;
+    if (s) s += (title===phrase?40:phrase && title.includes(phrase)?20:0) + (x.date ? 3*Math.max(0,1-(Date.now()-x.date)/31536e6) : 0) + (x.img?.5:0);
+    return {...x,s};
+  }).sort((a,b)=>b.s-a.s);
   promos = hits.filter(x=>x.col==="ads"||x.col==="sponsors").slice(0,10);
   return hits.filter(x=>x.s && x.col!=="ads" && x.col!=="sponsors");
 }
@@ -142,6 +164,29 @@ function aiCard() {
   if (!src.length) return "";
   return `<div class="card"><b>${answer?"AI answer":"Top matches"}</b><p>${E(answer || src[0].desc.slice(0,300) || src[0].title)}</p><small>Sources</small><ol>${src.map(x=>`<li><a href="${E(link(x))}">${E(x.title)}</a></li>`).join("")}</ol></div>`;
 }
+const BOTS = {wx:["weather.climate","Weather AI"],map:["map","Map AI"],seo:["seo","SEO AI"],speed:["pagespeed","PageSpeed AI"],rank:["rank","Rank AI"],sec:["security","Security AI"],ads:["ads","Ads AI"]};
+const cache = {};
+// Each specialist AI is called only when its section is opened; answers are cached per search
+function botCard(k) {
+  if (!S.ai || !query) return "";
+  const id=k+"|"+query;
+  if (!(id in cache)) { cache[id]=null; askBot(k,id,query); }
+  return `<div class="card" data-bot="${k}"><b>${BOTS[k][1]}</b><p style="white-space:pre-wrap">${E(cache[id] ?? "Thinking…")}</p></div>`;
+}
+async function askBot(k,id,q) {
+  const host="ai."+BOTS[k][0]+".letsstudy.pro";
+  let a="";
+  try {
+    const r=await fetch("https://"+host,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:q,results:items.slice(0,5).map(x=>({title:x.title,type:x.label,url:new URL(link(x),location.href).href,description:x.desc.slice(0,200)}))})});
+    const j=await r.json(); if(r.ok) a=j.answer||j.summary||j.text||"";
+  } catch {}
+  if (a) cache[id]=a; else delete cache[id];
+  const card=document.querySelector(`[data-bot="${k}"]`);
+  if (!card || query!==q) return;
+  if (a) card.querySelector("p").textContent=a;
+  else if (k==="ads") card.remove();
+  else card.querySelector("p").textContent=host+" did not answer. Try again later.";
+}
 function show() {
   const my=++run;
   $("nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===mode));
@@ -149,8 +194,9 @@ function show() {
   if (mode==="img"||mode==="vid") { out.innerHTML=media(mode==="vid"); return; }
   if (mode==="map"||mode==="wx") {
     const src=(mode==="map"?"/map.html":"/weather-climate.html")+(place?"?q="+encodeURIComponent(place):"");
-    out.innerHTML=`<p><a href="${E(src)}"><b>Open full page</b></a></p><iframe class="lmm" style="height:75vh" title="${mode==="map"?"Map":"Weather"}" src="${E(src)}" allow="geolocation"></iframe>`; return;
+    out.innerHTML=botCard(mode)+`<p><a href="${E(src)}"><b>Open full page</b></a></p><iframe class="lmm" style="height:75vh" title="${mode==="map"?"Map":"Weather"}" src="${E(src)}" allow="geolocation"></iframe>`; return;
   }
+  if (["seo","speed","rank","sec"].includes(mode)) { out.innerHTML=botCard(mode)||"<p>Turn on AI answers in Settings to use this.</p>"; return; }
   if (mode==="ai") { out.innerHTML=aiCard()||"<p>No sources found for an answer.</p>"; return; }
   let list = GROUP[mode] ? items.filter(x=>GROUP[mode].includes(x.col)) : items;
   const cats=[...new Set(list.map(x=>x.label))];
@@ -159,7 +205,7 @@ function show() {
   const tags=[...new Set(items.slice(0,15).flatMap(x=>x.tags.split(",")).map(t=>t.trim()).filter(t=>t.length>2&&t.length<30))].slice(0,8);
   const ask=items.slice(0,4).filter(x=>x.desc).map(x=>`<details><summary>What is ${E(x.title)}?</summary><p>${E(x.desc.slice(0,300))} <a href="${E(link(x))}">Source</a></p></details>`).join("");
   out.innerHTML = `<p><small>${list.length} results${failed?`, ${failed} sections could not load`:""}</small> <select id="cat" aria-label="Category"><option value="">All categories</option>${cats.map(c=>`<option ${c===cat?"selected":""}>${c}</option>`).join("")}</select></p>`
-    + (mode==="web" ? `<div class="ads">${promos.map(x=>`<a class="${x.col}" rel="sponsored" href="${E(link(x))}"><small>${x.col==="ads"?"Ad":"Sponsored"}</small><br><b>${E(x.title)}</b><br>${E(x.desc.slice(0,80))}</a>`).join("")}</div>`+(page===1?aiCard():"") : "")
+    + (mode==="web" ? `<div class="ads">${promos.map(x=>`<a class="${x.col}" rel="sponsored" href="${E(link(x))}"><small>${x.col==="ads"?"Ad":"Sponsored"}</small><br><b>${E(x.title)}</b><br>${E(x.desc.slice(0,80))}</a>`).join("")}</div>`+(page===1?aiCard()+botCard("ads"):"") : "")
     + (shown.map(result).join("") || "<p>No results. Try fewer words or another tab.</p>")
     + (ask?`<h3>Related questions</h3>${ask}`:"") + (tags.length?`<h3>People also search for</h3>${chips(tags)}`:"")
     + (page<pages && S.scroll ? `<button id="more">Show more</button>` : "")
@@ -187,7 +233,7 @@ async function go(q) {
   document.body.classList.add("res"); $("out").innerHTML=`<p>Searching…</p>`+[90,70,80,55,85,65].map(w=>`<div class="sk" style="width:${w}%"></div>`).join(""); $("kp").innerHTML="";
   await load(); if(query!==q) return;
   items=find(q);
-  const m=q.toLowerCase().match(/(?:weather|hali ya hewa|map|ramani)(?: in| ya)? (.+)/);
+  const m=q.toLowerCase().match(/\b(?:weather|hali ya hewa|map|ramani)\b(?: in| ya)? (.+)/);
   mode = m ? (/^(map|ramani)/.test(m[0])?"map":"wx") : "web";
   if (m) { place=m[1]; }
   if (S.hist) write("lsp_recent",[q,...read("lsp_recent",[]).filter(v=>v!==q)].slice(0,8));
@@ -195,7 +241,7 @@ async function go(q) {
   show(); panel();
   if (!S.ai || !items.length) return;
   try {
-    const r=await fetch("/ai.search.letsstudy.pro",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:q,results:items.slice(0,5).map(x=>({title:x.title,type:x.label,description:x.desc.slice(0,200)}))})});
+    const r=await fetch(AI,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:q,results:items.slice(0,5).map(x=>({title:x.title,type:x.label,description:x.desc.slice(0,200)}))})});
     const j=await r.json(), a=r.ok && (j.answer||j.summary||j.text);
     if (a && query===q) { answer=a; if(mode==="web"||mode==="ai") show(); }
   } catch {}
@@ -231,8 +277,8 @@ if(!SR) $("mic").hidden=true; else $("mic").onclick=()=>{const r=new SR();r.lang
 $("cam").onclick=()=>$("file").click();
 $("file").onchange=()=>{ const file=$("file").files[0]; if(!file) return; const fr=new FileReader();
   fr.onload=async()=>{ $("note").textContent="Reading the image…";
-    try { const r=await fetch("/ai.search.letsstudy.pro",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task:"image",image:fr.result})}); const j=await r.json(); if(!r.ok||!j.query) throw 0; $("note").textContent=""; go(j.query); }
-    catch { $("note").textContent="Image search needs image support in /ai.search, which did not answer."; } };
+    try { const r=await fetch(AI,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({task:"image",image:fr.result})}); const j=await r.json(); if(!r.ok||!j.query) throw 0; $("note").textContent=""; go(j.query); }
+    catch { $("note").textContent="Image search needs image support at ai.search.letsstudy.pro, which did not answer."; } };
   fr.readAsDataURL(file); };
 const p0=new URLSearchParams(location.search).get("q"); if(p0) go(p0);
 </script></body></html>
