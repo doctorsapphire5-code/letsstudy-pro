@@ -21,32 +21,35 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 
-/* =====================================================
-   LETSSTUDY PRO GEMINI AI
-   ADDITION ONLY - PESAPAL CODE UNCHANGED
-===================================================== */
+// =====================================
+// LETSSTUDY PRO UNIVERSAL AI API
+// =====================================
 
-app.post("/api/ai-seo-assistant", async (req, res) => {
+app.post("/api/ai-assistant", async (req, res) => {
   try {
     const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
     const message = String(req.body?.message || "").trim();
+    const systemPrompt = String(
+      req.body?.systemPrompt ||
+      "You are LetsStudy Pro AI, a global digital learning, technology, SEO, business and productivity assistant. Give accurate and practical answers."
+    );
 
     if (!GEMINI_API_KEY) {
       return res.status(500).json({
         success: false,
-        message: "GEMINI_API_KEY is missing in Vercel"
+        message: "GEMINI_API_KEY is missing"
       });
     }
 
     if (!message) {
       return res.status(400).json({
         success: false,
-        message: "Please provide a message"
+        message: "Message is required"
       });
     }
 
-    const geminiResponse = await fetch(
+    const response = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
       {
         method: "POST",
@@ -56,9 +59,7 @@ app.post("/api/ai-seo-assistant", async (req, res) => {
         },
         body: JSON.stringify({
           systemInstruction: {
-            parts: [{
-              text: "You are LetsStudy Pro AI, an intelligent global SEO, GEO, digital learning and business growth assistant. Give accurate, useful and practical answers."
-            }]
+            parts: [{ text: systemPrompt }]
           },
           contents: [{
             role: "user",
@@ -68,12 +69,10 @@ app.post("/api/ai-seo-assistant", async (req, res) => {
       }
     );
 
-    const data = await geminiResponse.json();
+    const data = await response.json();
 
-    if (!geminiResponse.ok) {
-      console.error("GEMINI API ERROR:", data);
-
-      return res.status(geminiResponse.status).json({
+    if (!response.ok) {
+      return res.status(response.status).json({
         success: false,
         message: data?.error?.message || "Gemini request failed"
       });
@@ -83,15 +82,15 @@ app.post("/api/ai-seo-assistant", async (req, res) => {
       ?.map(part => part.text || "")
       .join("") || "";
 
-    return res.status(200).json({
+    return res.json({
       success: true,
-      reply: reply,
-      service: "LetsStudy Pro AI",
-      model: "gemini-2.5-flash"
+      reply,
+      service: "LetsStudy Pro Universal AI",
+      model: "gemini-3.5-flash-lite"
     });
 
   } catch (error) {
-    console.error("LETSSTUDY AI ERROR:", error);
+    console.error("UNIVERSAL AI ERROR:", error);
 
     return res.status(500).json({
       success: false,
@@ -99,8 +98,6 @@ app.post("/api/ai-seo-assistant", async (req, res) => {
     });
   }
 });
-
-/* END LETSSTUDY PRO GEMINI AI */
 
 
 /* =====================================================
