@@ -4,25 +4,34 @@ const cors = require("cors");
 
 const app = express();
 
+const SYSTEM_NAME =
+  process.env.AI_SYSTEM_NAME || "LetsStudy Pro AI SEO";
+
+const SYSTEM_INSTRUCTIONS =
+  process.env.AI_SYSTEM_INSTRUCTIONS ||
+  "You are LetsStudy Pro AI SEO. Provide professional SEO assistance.";
+
+const GEMINI_MODEL = process.env.GEMINI_MODEL;
+
 app.use(cors({
-  origin: ["https://ai.seo.letsstudy.pro"],
-  methods: ["GET", "POST"],
+  origin: process.env.PUBLIC_ORIGIN,
+  methods: ["GET", "POST", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"]
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 app.get("/", (req, res) => {
   res.json({
     success: true,
-    system: "LetsStudy Pro AI SEO",
+    system: SYSTEM_NAME,
     status: "online"
   });
 });
 
-app.post("/api/seo", async (req, res) => {
+app.post("/api/chat", async (req, res) => {
   try {
-    const { message } = req.body;
+    const message = String(req.body?.message || "").trim();
 
     if (!message) {
       return res.status(400).json({
@@ -31,28 +40,30 @@ app.post("/api/seo", async (req, res) => {
       });
     }
 
-    const key = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
 
-    if (!key) {
-      return res.status(500).json({
+    if (!apiKey || !GEMINI_MODEL) {
+      return res.status(503).json({
         success: false,
-        message: "AI provider is not configured"
+        message: "AI provider configuration is missing"
       });
     }
 
     const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-goog-api-key": key
+          "x-goog-api-key": apiKey
         },
         body: JSON.stringify({
+          system_instruction: {
+            parts: [{ text: SYSTEM_INSTRUCTIONS }]
+          },
           contents: [{
-            parts: [{
-              text: "You are LetsStudy Pro SEO AI. Help with SEO professionally.\n\n" + message
-            }]
+            role: "user",
+            parts: [{ text: message }]
           }]
         })
       }
@@ -61,24 +72,30 @@ app.post("/api/seo", async (req, res) => {
     const data = await response.json();
 
     if (!response.ok) {
-      return res.status(response.status).json({
+      console.error("AI provider error:", data);
+
+      return res.status(502).json({
         success: false,
-        error: data
+        message: "AI provider request failed"
       });
     }
 
-    res.json({
+    const reply = data.candidates?.[0]?.content?.parts
+      ?.map(part => part.text || "")
+      .join("\n");
+
+    return res.json({
       success: true,
-      system: "LetsStudy Pro AI SEO",
-      reply: data.candidates?.[0]?.content?.parts
-        ?.map(part => part.text || "")
-        .join("\n") || "No response"
+      system: SYSTEM_NAME,
+      reply: reply || "No AI response returned"
     });
 
   } catch (error) {
-    res.status(500).json({
+    console.error("AI service error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: error.message
+      message: "Internal AI service error"
     });
   }
 });
