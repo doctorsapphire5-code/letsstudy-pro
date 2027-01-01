@@ -7,6 +7,8 @@ app.use(cors({
   origin: [
     "https://letsstudy.pro",
     "https://www.letsstudy.pro"
+    "https://ai.seo.letsstudy.pro",
+    "https://ai-seo.letsstudy.pro"
   ],
   methods: ["GET", "POST", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"]
@@ -14,6 +16,89 @@ app.use(cors({
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+
+/* =====================================================
+   LETSSTUDY PRO GEMINI AI
+   ADDITION ONLY - PESAPAL CODE UNCHANGED
+===================================================== */
+
+app.post("/api/ai-seo-assistant", async (req, res) => {
+  try {
+    const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+
+    const message = String(req.body?.message || "").trim();
+
+    if (!GEMINI_API_KEY) {
+      return res.status(500).json({
+        success: false,
+        message: "GEMINI_API_KEY is missing in Vercel"
+      });
+    }
+
+    if (!message) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a message"
+      });
+    }
+
+    const geminiResponse = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{
+              text: "You are LetsStudy Pro AI, an intelligent global SEO, GEO, digital learning and business growth assistant. Give accurate, useful and practical answers."
+            }]
+          },
+          contents: [{
+            role: "user",
+            parts: [{ text: message }]
+          }]
+        })
+      }
+    );
+
+    const data = await geminiResponse.json();
+
+    if (!geminiResponse.ok) {
+      console.error("GEMINI API ERROR:", data);
+
+      return res.status(geminiResponse.status).json({
+        success: false,
+        message: data?.error?.message || "Gemini request failed"
+      });
+    }
+
+    const reply = data.candidates?.[0]?.content?.parts
+      ?.map(part => part.text || "")
+      .join("") || "";
+
+    return res.status(200).json({
+      success: true,
+      reply: reply,
+      service: "LetsStudy Pro AI",
+      model: "gemini-2.5-flash"
+    });
+
+  } catch (error) {
+    console.error("LETSSTUDY AI ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "AI server error"
+    });
+  }
+});
+
+/* END LETSSTUDY PRO GEMINI AI */
+
 
 /* =====================================================
    ENVIRONMENT
