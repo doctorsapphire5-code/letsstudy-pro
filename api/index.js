@@ -1,3 +1,4 @@
+
 const express = require("express");
 const cors = require("cors");
 
@@ -6,9 +7,11 @@ const app = express();
 app.use(cors({
   origin: [
     "https://letsstudy.pro",
-    "https://www.letsstudy.pro"
+    "https://www.letsstudy.pro",
     "https://ai.seo.letsstudy.pro",
-    "https://ai-seo.letsstudy.pro"
+    "https://ai-seo.letsstudy.pro",
+    "https://ai.search.letsstudy.pro",
+    "https://ai.letsstudy.pro"
   ],
   methods: ["GET", "POST", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"]
