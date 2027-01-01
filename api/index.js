@@ -8,10 +8,6 @@ app.use(cors({
   origin: [
     "https://letsstudy.pro",
     "https://www.letsstudy.pro",
-    "https://ai.seo.letsstudy.pro",
-    "https://ai-seo.letsstudy.pro",
-    "https://ai.search.letsstudy.pro",
-    "https://ai.letsstudy.pro"
   ],
   methods: ["GET", "POST", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"]
@@ -19,85 +15,6 @@ app.use(cors({
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
-
-// =====================================
-// LETSSTUDY PRO UNIVERSAL AI API
-// =====================================
-
-app.post("/api/ai-assistant", async (req, res) => {
-  try {
-    const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-
-    const message = String(req.body?.message || "").trim();
-    const systemPrompt = String(
-      req.body?.systemPrompt ||
-      "You are LetsStudy Pro AI, a global digital learning, technology, SEO, business and productivity assistant. Give accurate and practical answers."
-    );
-
-    if (!GEMINI_API_KEY) {
-      return res.status(500).json({
-        success: false,
-        message: "GEMINI_API_KEY is missing"
-      });
-    }
-
-    if (!message) {
-      return res.status(400).json({
-        success: false,
-        message: "Message is required"
-      });
-    }
-
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": GEMINI_API_KEY
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemPrompt }]
-          },
-          contents: [{
-            role: "user",
-            parts: [{ text: message }]
-          }]
-        })
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      return res.status(response.status).json({
-        success: false,
-        message: data?.error?.message || "Gemini request failed"
-      });
-    }
-
-    const reply = data.candidates?.[0]?.content?.parts
-      ?.map(part => part.text || "")
-      .join("") || "";
-
-    return res.json({
-      success: true,
-      reply,
-      service: "LetsStudy Pro Universal AI",
-      model: "gemini-3.5-flash-lite"
-    });
-
-  } catch (error) {
-    console.error("UNIVERSAL AI ERROR:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "AI server error"
-    });
-  }
-});
 
 
 /* =====================================================
